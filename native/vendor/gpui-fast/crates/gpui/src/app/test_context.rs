@@ -953,6 +953,11 @@ impl VisualTestContext {
         self.cx.test_window(self.window).0.lock().title.clone()
     }
 
+    /// What the window asked the platform to do to it (move, resize, zoom, minimize), oldest first.
+    pub fn window_requests(&self) -> Vec<crate::TestWindowRequest> {
+        self.cx.test_window(self.window).0.lock().requests.clone()
+    }
+
     /// Read the document path off the window (set by `Window#set_document_path`)
     pub fn document_path(&mut self) -> Option<std::path::PathBuf> {
         self.cx
