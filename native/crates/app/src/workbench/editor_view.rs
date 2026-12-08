@@ -24,6 +24,7 @@ pub(super) mod injected_text_view;
 pub(super) mod merge_editor_view;
 pub(super) mod multi_diff_editor_view;
 mod comment_glyph;
+mod css_color;
 pub(super) mod cursor_blink;
 pub(super) mod quick_diff;
 pub(super) mod quick_diff_widget;
@@ -2069,6 +2070,7 @@ impl Workbench {
                 fold_starts.insert(range.start - 1, decoration == FoldDecoration::Collapsed);
             }
         }
+        let decorations = if range.is_empty() { Vec::new() } else { Self::decorations_on(editor, editor.segment(range.start).line..=editor.segment(range.end - 1).line) };
         let drawn = range
             .map(|view_line| {
                 let segment = editor.segment(view_line);
@@ -2155,7 +2157,10 @@ impl Workbench {
                 }
                 content = content.children(inner_corners).children(pieces);
                 let line_bracket_guides = editor.view_bracket_guides(view_line, bracket_guides.get(index.wrapping_sub(guides_start)).map_or(&[][..], Vec::as_slice));
-                // indentGuides.ts: a visible column counts from the view line's left, past a wrap too.
+                // indentGuides.ts: a visible column counts from the view line's left, past a wrap too, and from
+                // the left of its first char (`visibleRangeForPosition` of column 1): after a decoration's `before`, a
+                // pseudo element, and not after an inlay hint or ghost text, which are in the view line.
+                let guide_shift = shift + if segment.first { decoration_before_columns(editor, index) * char_width } else { 0. };
                 for level in (0..editor.view_indent_guides(view_line)).filter(|_| indentation) {
                     let indent_column = level * editor.document().indentation.indent_size() + 1;
                     let x = (indent_column - 1) as f32 * char_width;
@@ -2169,15 +2174,15 @@ impl Workbench {
                     }
                     let active = (highlight_active_indentation == json!("always") || line_bracket_guides.is_empty())
                         && active_guide.as_ref().is_some_and(|(lines, indent)| lines.contains(&index) && level + 1 == *indent);
-                    let guide = div().absolute().top_0().left(px(x + shift)).w(px(1.)).h_full().bg(if active { colors.active_guide } else { colors.guide });
+                    let guide = div().absolute().top_0().left(px(x + guide_shift)).w(px(1.)).h_full().bg(if active { colors.active_guide } else { colors.guide });
                     content = content.child(guide.debug_selector(|| format!("indent-guide-{model_id}-{view_line}-{level}")));
                 }
                 for guide in line_bracket_guides.iter().filter(|_| !bracket_guide_colors.is_empty()) {
                     let left = match guide.visible_column {
-                        Some(column) => (column - 1) as f32 * char_width + shift,
+                        Some(column) => (column - 1) as f32 * char_width + guide_shift,
                         None => layout.x(guide.column) * char_width,
                     };
-                    if max_indent_left.is_some_and(|max| left - shift > max) {
+                    if max_indent_left.is_some_and(|max| left - guide_shift > max) {
                         break;
                     }
                     let (inactive_color, active_color) = bracket_guide_colors[guide.level % 30 % bracket_guide_colors.len()];
@@ -2201,7 +2206,7 @@ impl Workbench {
                 content = content.children(find_whole_lines);
                 content = content.children(self.diff_line_decorations(editor, index, char_width, scroll_left));
                 content = content.children(self.merge_line_decorations(editor, index, char_width, scroll_left));
-                content = content.children(self.text_decoration_boxes(editor, index, scroll_left, &layout, char_width));
+                content = content.children(self.text_decoration_boxes(editor, &decorations, index, scroll_left, &layout, char_width));
                 content = content.children(self.coverage_inline_boxes(editor, index, &layout, char_width));
                 content = content.children(self.search_editor_line_decorations(editor, index, char_width));
                 // anchorSelect.css: `.selection-anchor` is a 2px #007ACC bar in every theme, under the word highlights.
@@ -2301,7 +2306,8 @@ impl Workbench {
                 let highlights = super::semantic_tokens::overlay_semantic_styles(highlights, &self.semantic_token_styles(editor, index, tab_size));
                 let highlights = gpui::combine_highlights(highlights, self.link_styles(editor, index, tab_size));
                 let highlights = gpui::combine_highlights(highlights, self.linked_editing_styles(editor, index, tab_size));
-                let runs = gpui::combine_highlights(gpui::combine_highlights(highlights, self.text_decoration_styles(editor, index, tab_size)), find_colors);
+                let highlights = text_decorations::overlay_text_decoration_styles(highlights.collect(), &self.text_decoration_styles(editor, &decorations, index, tab_size));
+                let runs = gpui::combine_highlights(highlights, find_colors);
                 let runs = gpui::combine_highlights(runs, self.marker_text_styles(editor, index, tab_size));
                 let runs = gpui::combine_highlights(runs, self.definition_link_styles(editor, index, tab_size));
                 let mut show_more = None;
@@ -3216,6 +3222,14 @@ pub(super) enum LineNumbers {
 /// A comment's reply or edit editor (simpleCommentEditor.ts).
 fn is_comment_input(editor: &OpenEditor) -> bool {
     editor.document().scheme == super::comments::INPUT_SCHEME
+}
+
+/// The columns the `before` contents at the start of model line `line` take.
+fn decoration_before_columns(editor: &OpenEditor, line: usize) -> f32 {
+    let start = Position::new(line, 0);
+    let first = editor.injected_text.partition_point(|injection| injection.position < start);
+    let at_start = editor.injected_text[first..].iter().take_while(|injection| injection.position == start);
+    at_start.filter(|injection| injection.owner == crate::editor::injected_text::InjectionOwner::DecorationContent).map(|injection| injection.columns).sum()
 }
 
 /// The right-aligned line number column. nowrap: the rounded width can be a fraction of a pixel narrower than the number.
