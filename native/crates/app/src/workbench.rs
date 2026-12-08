@@ -292,6 +292,7 @@ mod workspace_actions;
 mod workspace_editing;
 mod workspace_trust_editor;
 mod workspace_trust_view;
+mod workspace_watcher;
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -426,6 +427,8 @@ pub struct Workbench {
     unusual_line_terminators: unusual_line_terminators::UnusualLineTerminators,
     auto_save: auto_save::AutoSave,
     text_files: text_files::TextFiles,
+    /// fileService.ts `onDidWatchError` (workbench/workspace_watcher.rs `watch_errors`).
+    pub(crate) watch_errors: files::watcher::OnError,
     settings_watcher: configuration::SettingsWatcher,
     find: find_widget::FindWidget,
     /// The line and whether on its folding control a press may toggle a fold (folding.ts `mouseDownInfo`).
@@ -847,6 +850,7 @@ impl Workbench {
             unusual_line_terminators: Default::default(),
             auto_save: Default::default(),
             text_files: Default::default(),
+            watch_errors: workspace_watcher::watch_errors(cx),
             settings_watcher: Default::default(),
             find: find_widget::FindWidget::new(cx),
             fold_mouse_down: None,
@@ -1033,6 +1037,7 @@ impl Workbench {
         workbench.register_save_conflict_commands();
         workbench.register_cancel_operation_command();
         workbench.register_large_file_commands();
+        workbench.register_workspace_watcher_commands();
         workbench.register_media_preview_commands();
         workbench.register_image_carousel_commands();
         workbench.register_release_notes_commands();
