@@ -49,10 +49,12 @@ impl Shell {
 }
 
 impl eframe::App for Shell {
-    fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
         use eframe::egui::{pos2, Color32, RichText};
 
-        let pressed = ctx.input(|i| i.pointer.primary_pressed().then(|| i.pointer.interact_pos()).flatten());
+        let pressed = ui
+            .ctx()
+            .input(|i| i.pointer.primary_pressed().then(|| i.pointer.interact_pos()).flatten());
         if let Some(pos) = pressed {
             self.taps.push((pos.x, pos.y));
             if self.taps.len() > 64 {
@@ -60,7 +62,7 @@ impl eframe::App for Shell {
             }
         }
 
-        eframe::egui::CentralPanel::default().show(ctx, |ui| {
+        eframe::egui::CentralPanel::default().show(ui, |ui| {
             ui.heading(RichText::new("VSRustium · Android bootstrap").strong());
             ui.label("Touch the canvas. This APK exists to prove the build pipeline, not the workbench.");
             ui.label(format!("taps: {}", self.taps.len()));
@@ -68,13 +70,11 @@ impl eframe::App for Shell {
 
             let (response, painter) =
                 ui.allocate_painter(ui.available_size(), eframe::egui::Sense::click_and_drag());
-            let origin = response.rect.min;
             painter.rect_filled(response.rect, 8.0, Color32::from_rgb(24, 24, 28));
             for (index, (x, y)) in self.taps.iter().enumerate() {
                 let radius = 6.0 + (index % 3) as f32 * 3.0;
                 painter.circle_filled(pos2(*x, *y), radius, Color32::from_rgb(90, 160, 255));
             }
-            let _ = origin;
         });
     }
 }
