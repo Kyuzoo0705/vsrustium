@@ -39,7 +39,13 @@ for (const entry of readdirSync(join(app, 'extensions'), { withFileTypes: true }
 		cpSync(join(app, 'extensions', entry.name), join(shared, 'extensions', entry.name), { recursive: true, dereference: true, filter: source => !/(^|\/)node_modules(\/|$)/.test(source) });
 	}
 }
+// The workbench draws every UI icon from <app>/node_modules/@vscode/codicons (codicons.rs), and shared media keeps no
+// symlinks: copy this one package dereferenced, or the APK renders text and colors with no icons at all.
+const codicons = join(app, 'node_modules/@vscode/codicons');
+mkdirSync(join(shared, 'node_modules/@vscode/codicons/src/template'), { recursive: true });
+cpSync(join(codicons, 'src/icons'), join(shared, 'node_modules/@vscode/codicons/src/icons'), { recursive: true, dereference: true });
+cpSync(join(codicons, 'src/template/mapping.json'), join(shared, 'node_modules/@vscode/codicons/src/template/mapping.json'));
 const sharedArchive = join(out, 'vsrustium-shared-arm64.zip');
-await Bun.$`zip -qr ${sharedArchive} product.json extensions`.cwd(shared);
+await Bun.$`zip -qr ${sharedArchive} product.json extensions node_modules`.cwd(shared);
 console.log(archive);
 console.log(sharedArchive);
