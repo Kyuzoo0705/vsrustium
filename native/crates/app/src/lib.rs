@@ -911,10 +911,16 @@ fn apply_shell_env(_force_disable: bool, _user_data: &Path) -> Option<String> {
 /// system extensions and, run from a checkout, the port's own (port/extensions, which a package copies into `extensions`).
 pub(crate) fn scan_system_extensions(app_root: &Path) -> anyhow::Result<Vec<ScannedExtension>> {
     let extensions_dir = std::env::var_os("VSCODE_GPUI_EXTENSIONS").map(PathBuf::from).unwrap_or_else(|| app_root.join("extensions"));
+    // Android's app root is shared media, staged on first launch (StageApp.java): absent means no built-ins yet.
+    #[cfg(target_os = "android")]
+    let mut extensions = scan_builtin_extensions(&extensions_dir).unwrap_or_default();
+    #[cfg(not(target_os = "android"))]
     let mut extensions = scan_builtin_extensions(&extensions_dir)?;
     let lists = ["builtInExtensions", "portBuiltInExtensions"].map(|key| product::get(key).as_array().into_iter().flatten());
     let names = lists.into_iter().flatten().filter_map(|extension| extension["name"].as_str());
     extensions.extend(exthost::scan::scan_dev_system_extensions(app_root, names)?);
+    // The APK ships the port's built-ins in the staged tree; a checkout reads them from port/extensions.
+    #[cfg(not(target_os = "android"))]
     if !product::is_bundled(app_root) {
         extensions.extend(scan_builtin_extensions(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../port/extensions")))?);
     }
