@@ -22,17 +22,15 @@ The app:
 ## Setup (once)
 
 1. Install Bun in Termux: `pkg install bun`.
-2. Download the runtime from the `android-runtime` release:
-   `curl -L -o /tmp/vsrustium.tar.gz https://github.com/Kyuzoo0705/vsrustium/releases/download/android-runtime/vsrustium-termux-arm64.tar.gz`
-3. Extract it into Termux home, then stage the APK-readable part:
-   `mkdir -p ~/.vsrustium && tar -xzf /tmp/vsrustium.tar.gz -C ~/.vsrustium && bash ~/.vsrustium/bootstrap.sh`
-4. Grant storage access once (`termux-setup-storage`) so the tarball's bootstrap can write `/sdcard`.
+2. Download the runtime from the `android-runtime` release and extract it into Termux home:
+   `mkdir -p ~/.vsrustium && curl -L https://github.com/Kyuzoo0705/vsrustium/releases/download/android-runtime/vsrustium-termux-arm64.tar.gz | tar -xz -C ~/.vsrustium`
+
+The APK extracts `product.json` and the built-in extensions into its own shared media on first launch.
 
 ## Files
 
 - `run-exthost.sh` — Termux-side launcher; checks `bun`, sets the hook and exec's Bun.
 - `exthost-preload.js` — the TCP shim.
-- `bootstrap.sh` — copies `product.json` and the built-in extensions into shared media for the APK.
 
 The runtime (`bootstrap-exthost.js`, its `node_modules`, built-in extensions) lives in `~/.vsrustium/app`: `/sdcard`
 mounts noexec and supports no symlinks, so the pnpm tree cannot live there. User extensions and the profile live on

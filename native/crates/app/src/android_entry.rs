@@ -27,6 +27,10 @@ pub extern "C" fn android_main(android_app: android_activity::AndroidApp) {
 	let platform = gpui_android::android::jni::init_platform(&android_app);
 	log::info!("android_main: platform initialised ({platform:p})");
 
+	if !stage_shared_app() {
+		log::warn!("android_main: shared app tree not staged; built-ins stay empty");
+	}
+
 	let state = match app_state() {
 		Ok(state) => state,
 		Err(error) => {
@@ -51,6 +55,25 @@ pub extern "C" fn android_main(android_app: android_activity::AndroidApp) {
 	});
 
 	log::info!("android_main: Application::run returned");
+}
+
+/// First launch: extracts `shared-app.zip` from the APK assets into `Android/media/<package>/app`.
+#[cfg(target_os = "android")]
+fn stage_shared_app() -> bool {
+	use jni::objects::JValue;
+	gpui_android::android::jni::with_env(|env| {
+		let activity = gpui_android::android::jni::activity(env)?;
+		let class = gpui_android::android::jni::find_app_class(env, "dev.gpui.mobile.StageApp")?;
+		let staged = env.call_static_method(&class, jni::jni_str!("stage"), jni::jni_sig!("(Landroid/app/Activity;)Z"), &[JValue::Object(&activity)]);
+		match staged {
+			Ok(value) => value.z().map_err(|error| error.to_string()),
+			Err(error) => {
+				env.exception_clear();
+				Err(error.to_string())
+			}
+		}
+	})
+	.unwrap_or(false)
 }
 
 /// The roots the UI reads. The runtime itself lives in Termux home; the pieces the APK must read (`product.json`,

@@ -114,6 +114,8 @@ jobs:
         run: cargo ndk -t arm64-v8a --platform 26 check -p app
 
   apk:
+    # Waits for the shared app tree the APK ships as assets; Gradle packs it (StageApp.java extracts it once).
+    needs: runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -175,6 +177,11 @@ jobs:
         working-directory: native
         run: cargo ndk -t arm64-v8a --platform 26 -o ../android/app/src/main/jniLibs build --release -p app --lib
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: termux-shared
+          path: android/app/src/main/assets
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -228,10 +235,15 @@ jobs:
           name: termux-runtime
           path: out-termux/vsrustium-termux-arm64.tar.gz
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: termux-shared
+          path: out-termux/vsrustium-shared-arm64.zip
+
       - name: Publish the runtime release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view android-runtime >/dev/null 2>&1 \
-            || gh release create android-runtime --title "Android runtime" --notes "Termux extension host and app tree for the Android APK. Extract into ~/.vsrustium and run bootstrap.sh; see android/termux/README.md." --latest=false
+            || gh release create android-runtime --title "Android runtime" --notes "Termux extension host app tree for the Android APK: extract into ~/.vsrustium; see android/termux/README.md." --latest=false
           gh release upload android-runtime out-termux/vsrustium-termux-arm64.tar.gz --clobber

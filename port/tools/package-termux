@@ -4,7 +4,7 @@
 // into shared media). `bootstrap.sh` stages product.json and the built-in extensions the APK scans into shared media,
 // where the APK can read them. Run on Linux after the VS Code tree is installed and compiled and
 // `bun port/tools/build-exthost`, as .github/workflows/android.yml's runtime job does.
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildProduct, copyAppFiles } from './app-files.ts';
 import { vscodeSrc } from './vscode-src.ts';
@@ -21,8 +21,21 @@ await copyAppFiles(app, process.env.VSCODE_GPUI_EXTENSIONS ?? join(vscodeSrc, 'e
 mkdirSync(join(out, 'exthost'));
 cpSync('android/termux/run-exthost.sh', join(out, 'exthost/run-exthost.sh'), { mode: 0o755 });
 cpSync('android/termux/exthost-preload.js', join(out, 'exthost/exthost-preload.js'));
-cpSync('android/termux/bootstrap.sh', join(out, 'bootstrap.sh'), { mode: 0o755 });
 
 const archive = join(out, 'vsrustium-termux-arm64.tar.gz');
-await Bun.$`tar -czf ${archive} -C ${out} app exthost bootstrap.sh`;
+await Bun.$`tar -czf ${archive} -C ${out} app exthost`;
+
+// The part the APK reads from its own shared media: product.json and the built-ins without node_modules (shared
+// media has no symlinks; the APK only reads contributes and media). Extracted on first launch (StageApp.java).
+const shared = join(out, 'shared');
+mkdirSync(join(shared, 'extensions'), { recursive: true });
+cpSync(join(app, 'product.json'), join(shared, 'product.json'));
+for (const entry of readdirSync(join(app, 'extensions'), { withFileTypes: true })) {
+	if (entry.isDirectory()) {
+		cpSync(join(app, 'extensions', entry.name), join(shared, 'extensions', entry.name), { recursive: true, dereference: true, filter: source => !/(^|\/)node_modules(\/|$)/.test(source) });
+	}
+}
+const sharedArchive = join(out, 'vsrustium-shared-arm64.zip');
+await Bun.$`zip -qr ${sharedArchive} product.json extensions`.cwd(shared);
 console.log(archive);
+console.log(sharedArchive);
