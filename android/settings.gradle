@@ -2,6 +2,8 @@ pluginManagement {
     repositories {
         gradlePluginPortal()
         google()
+        // Google's Maven Central mirror: shared runners get 429s from repo.maven.apache.org.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 }
@@ -9,6 +11,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 }
