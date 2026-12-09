@@ -302,12 +302,11 @@ fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> a
         let sent = gpui_android::android::jni::with_env(|env| {
             let activity = gpui_android::android::jni::activity(env)?;
             let class = gpui_android::android::jni::find_app_class(env, "dev.gpui.mobile.TermuxHost")?;
-            let string = |env: &mut jni::Env<'_>, value: &str| env.new_string(value).map_err(|error| error.to_string());
-            let port = string(env, &port)?;
-            let script = string(env, &format!("{DIR}/run-exthost.sh"))?;
-            let bundle = string(env, &format!("{APP}/out-exthost/bootstrap-exthost.js"))?;
-            let preload = string(env, &format!("{DIR}/exthost-preload.js"))?;
-            let workdir = string(env, DIR)?;
+            let port = env.new_string(&port).map_err(|error| error.to_string())?;
+            let script = env.new_string(format!("{DIR}/run-exthost.sh")).map_err(|error| error.to_string())?;
+            let bundle = env.new_string(format!("{APP}/out-exthost/bootstrap-exthost.js")).map_err(|error| error.to_string())?;
+            let preload = env.new_string(format!("{DIR}/exthost-preload.js")).map_err(|error| error.to_string())?;
+            let workdir = env.new_string(DIR).map_err(|error| error.to_string())?;
             let result = env.call_static_method(
                 &class,
                 jni::jni_str!("start"),
