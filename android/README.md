@@ -14,7 +14,7 @@ toolchain before the GPUI backend exists. It is **not** the workbench yet — se
 
 CI (`.github/workflows/android.yml`) is the supported path:
 
-1. `cargo ndk -t arm64-v8a -p 24 -o app/src/main/jniLibs build --release --manifest-path rust/Cargo.toml`
+1. `cargo ndk -t arm64-v8a --platform 24 -o ../app/src/main/jniLibs build --release`
 2. `gradle assembleDebug`
 3. Install `app/build/outputs/apk/debug/app-debug.apk`.
 

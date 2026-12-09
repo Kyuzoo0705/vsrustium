@@ -1,7 +1,10 @@
 # Android port
 
-Status: **milestone 0 (build + shell)**. The APK from `.github/workflows/android.yml` opens a
-touch surface; it is not the workbench. This file is the map for the rest.
+Status: **milestone 0 (build + shell), CI green**. The APK from `.github/workflows/android.yml`
+opens a touch surface; it is not the workbench. This file is the map for the rest.
+
+Verified: run `48273270208` builds `app-debug.apk` (12 MB, `dev.vsrustium.android`, arm64,
+minSdk 24); artifact `vsrustium-android-d90929d`. Runtime on device is not yet checked.
 
 ## Why this is a port, not a build flag
 
