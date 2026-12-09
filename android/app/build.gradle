@@ -50,6 +50,8 @@ android {
 dependencies {
     // The Java half of GameActivity; android-activity (Rust) provides the native glue.
     implementation 'androidx.games:games-activity:4.4.0'
+    // GameActivity extends AppCompatActivity.
+    implementation 'androidx.appcompat:appcompat:1.7.0'
     // GameActivity's insets listener; its POM does not pull this transitively.
     implementation 'androidx.core:core:1.13.1'
 }
