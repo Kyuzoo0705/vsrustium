@@ -26,9 +26,11 @@ The app:
 ## Setup (once)
 
 1. Install Bun in Termux: `pkg install bun`.
-2. Grant storage access once: `termux-setup-storage`. Termux reads the profile and user extensions from
+2. Allow other apps to run commands in Termux (the APK's `RUN_COMMAND` intents are rejected otherwise):
+   `printf 'allow-external-apps=true\n' >> ~/.termux/termux.properties && termux-reload-settings`
+3. Grant storage access once: `termux-setup-storage`. Termux reads the profile and user extensions from
    `/sdcard/Android/media/dev.vsrustium.android/`.
-3. Download the runtime from the `android-runtime` release and extract it into Termux home:
+4. Download the runtime from the `android-runtime` release and extract it into Termux home:
    `mkdir -p ~/.vsrustium && curl -L https://github.com/Kyuzoo0705/vsrustium/releases/download/android-runtime/vsrustium-termux-arm64.tar.gz | tar -xz -C ~/.vsrustium`
 
 The APK extracts `product.json` and the built-in extensions into its own shared media on first launch.
