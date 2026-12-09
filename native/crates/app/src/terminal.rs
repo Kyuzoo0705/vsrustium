@@ -23,7 +23,7 @@ pub mod injection;
 #[cfg(not(target_os = "android"))]
 pub mod pty;
 #[cfg(target_os = "android")]
-#[path = "pty/termux.rs"]
+#[path = "terminal/pty/termux.rs"]
 pub mod pty;
 pub mod osc99;
 pub mod search;
