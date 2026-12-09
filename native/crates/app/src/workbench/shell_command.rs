@@ -72,6 +72,12 @@ fn shell_script(app_root: &Path) -> PathBuf {
     app_root.ancestors().nth(2).unwrap_or(app_root).join("bin").join(application_name())
 }
 
+/// Android has no Shell Command: Termux starts the app's scripts, and the APK ships none.
+#[cfg(target_os = "android")]
+fn shell_script(app_root: &Path) -> PathBuf {
+    app_root.join("bin").join(application_name())
+}
+
 /// The folder in PATH the command goes to: on Linux the user's own, which needs no privileges and which the
 /// desktop file's `Exec=<applicationName>` finds.
 fn command_folder() -> PathBuf {
