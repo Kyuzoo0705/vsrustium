@@ -1,19 +1,18 @@
-package dev.vsrustium.android;
+package dev.gpui.mobile;
 
+import android.app.NativeActivity;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
 
-import com.google.androidgamesdk.GameActivity;
-
 /**
- * Runs the Rust shell (libvsrustium_android.so) on GameActivity and keeps the app immersive.
- * Touch, mouse, trackpad and keyboard events arrive in Rust through android-activity/winit.
+ * VSRustium's NativeActivity: {@link GpuiInputActivity} already loads the Rust library named by the
+ * `android.app.lib_name` meta-data and owns the IME proxy. This class keeps the app immersive and the screen on.
  */
-public class MainActivity extends GameActivity {
+public class GpuiActivity extends GpuiInputActivity {
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
     }

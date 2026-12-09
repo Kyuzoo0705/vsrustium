@@ -3,3 +3,5 @@
 channel = "1.100.0"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
+# The APK is built by CI for arm64; rustup installs this with the pinned toolchain.
+targets = ["aarch64-linux-android"]

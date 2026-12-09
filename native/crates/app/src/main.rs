@@ -3,7 +3,7 @@
 
 #[cfg(not(target_os = "android"))]
 fn main() -> anyhow::Result<()> {
-    app::desktop_main()
+    vsrustium_android::desktop_main()
 }
 
 #[cfg(target_os = "android")]

@@ -17,9 +17,9 @@
         android:enableOnBackInvokedCallback="true">
 
         <activity
-            android:name=".MainActivity"
+            android:name="dev.gpui.mobile.GpuiActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:configChanges="orientation|keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|density|layoutDirection|uiMode|fontScale|locale"
             android:windowSoftInputMode="adjustResize"
             android:hardwareAccelerated="true"
@@ -28,14 +28,21 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- NativeActivity loads this library and android-activity calls android_main in it. -->
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="vsrustium_android" />
         </activity>
 
-        <!-- GameActivity loads this library and calls android_main in it. -->
-        <meta-data
-            android:name="android.app.lib_name"
-            android:value="vsrustium_android" />
-        <meta-data
-            android:name="android.app.func_name"
-            android:value="android_main" />
+        <!-- File pickers the document picker opens; see GpuiPathPicker. -->
+        <activity
+            android:name="dev.gpui.mobile.GpuiPathPicker"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name="dev.gpui.mobile.GpuiPickerActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

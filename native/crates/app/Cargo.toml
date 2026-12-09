@@ -9,7 +9,7 @@ name = "vsrustium"
 path = "src/main.rs"
 
 [lib]
-name = "app"
+name = "vsrustium_android"
 path = "src/lib.rs"
 # Android loads the crate as libvsrustium_android.so through NativeActivity.
 crate-type = ["rlib", "cdylib"]
