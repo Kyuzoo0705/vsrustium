@@ -17,7 +17,11 @@ public final class StageApp {
     private StageApp() {}
 
     public static boolean stage(Activity activity) {
-        File app = new File(activity.getExternalMediaDirs()[0], "app");
+        File[] media = activity.getExternalMediaDirs();
+        if (media == null || media.length == 0 || media[0] == null) {
+            return false;
+        }
+        File app = new File(media[0], "app");
         File marker = new File(app, ".staged");
         String version = version(activity);
         if (marker.isFile() && version.equals(read(marker))) {

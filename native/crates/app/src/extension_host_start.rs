@@ -329,12 +329,13 @@ fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> a
 /// no symlinks, so the host could not load their packages from there. User extensions stay where they are.
 #[cfg(target_os = "android")]
 fn remap_to_termux(init: &mut serde_json::Value, shared_app_root: &std::path::Path) {
-    const TERMUX_APP: &str = "file:///data/data/com.termux/files/home/.vsrustium/app"; // keep in step with android_entry::TERMUX_APP
-    let shared = format!("file://{}", shared_app_root.display());
-    init["environment"]["appRoot"] = json!(TERMUX_APP);
+    let app_root = Path::new(crate::android_entry::TERMUX_APP);
+    init["environment"]["appRoot"] = exthost::scan::file_uri(app_root);
+    let shared = shared_app_root.to_string_lossy();
     for extension in init["extensions"]["allExtensions"].as_array_mut().into_iter().flatten() {
-        if let Some(rest) = extension["extensionLocation"].as_str().and_then(|location| location.strip_prefix(&shared)) {
-            extension["extensionLocation"] = json!(format!("{TERMUX_APP}{rest}"));
-        }
+        // `file_uri` is a UriComponents object ($mid, scheme, path, ...), not a string.
+        let Some(path) = extension["extensionLocation"]["path"].as_str() else { continue };
+        let Some(rest) = path.strip_prefix(shared.as_ref()) else { continue };
+        extension["extensionLocation"]["path"] = json!(format!("{}{rest}", app_root.display()));
     }
 }
