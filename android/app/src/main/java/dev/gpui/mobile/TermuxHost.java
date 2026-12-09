@@ -8,6 +8,17 @@ import android.content.Intent;
 public final class TermuxHost {
     private TermuxHost() {}
 
+    public static boolean startPtyDaemon(Activity activity, String port, String script, String workdir) {
+        Intent intent = new Intent("com.termux.RUN_COMMAND");
+        intent.setPackage("com.termux");
+        intent.putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash");
+        intent.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", new String[] { script, port });
+        intent.putExtra("com.termux.RUN_COMMAND_WORKDIR", workdir);
+        intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
+        activity.sendBroadcast(intent);
+        return true;
+    }
+
     public static boolean start(Activity activity, String port, String script, String bundle, String preload, String workdir) {
         Intent intent = new Intent("com.termux.RUN_COMMAND");
         intent.setPackage("com.termux");

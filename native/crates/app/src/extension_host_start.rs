@@ -294,9 +294,7 @@ const EXITED_LINE: &str = "extension host exited";
 #[cfg(target_os = "android")]
 fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> anyhow::Result<ExtensionHost> {
     use jni::objects::JValue;
-    /// Where the runtime tarball puts the host and the app tree (`android/termux`).
-    const DIR: &str = "/data/data/com.termux/files/home/.vsrustium/exthost";
-    const APP: &str = "/data/data/com.termux/files/home/.vsrustium/app";
+    use crate::android_entry::{TERMUX_APP as APP, TERMUX_EXTHOST as DIR};
     ExtensionHost::start_external(options, init_data, |hook| {
         let port = hook.to_string_lossy().into_owned();
         let sent = gpui_android::android::jni::with_env(|env| {
@@ -331,7 +329,7 @@ fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> a
 /// no symlinks, so the host could not load their packages from there. User extensions stay where they are.
 #[cfg(target_os = "android")]
 fn remap_to_termux(init: &mut serde_json::Value, shared_app_root: &std::path::Path) {
-    const TERMUX_APP: &str = "file:///data/data/com.termux/files/home/.vsrustium/app";
+    const TERMUX_APP: &str = "file:///data/data/com.termux/files/home/.vsrustium/app"; // keep in step with android_entry::TERMUX_APP
     let shared = format!("file://{}", shared_app_root.display());
     init["environment"]["appRoot"] = json!(TERMUX_APP);
     for extension in init["extensions"]["allExtensions"].as_array_mut().into_iter().flatten() {

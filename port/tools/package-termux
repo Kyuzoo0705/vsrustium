@@ -21,6 +21,8 @@ await copyAppFiles(app, process.env.VSCODE_GPUI_EXTENSIONS ?? join(vscodeSrc, 'e
 mkdirSync(join(out, 'exthost'));
 cpSync('android/termux/run-exthost.sh', join(out, 'exthost/run-exthost.sh'), { mode: 0o755 });
 cpSync('android/termux/exthost-preload.js', join(out, 'exthost/exthost-preload.js'));
+cpSync('android/termux/run-pty-daemon.sh', join(out, 'exthost/run-pty-daemon.sh'), { mode: 0o755 });
+cpSync('android/termux/pty-daemon.js', join(out, 'exthost/pty-daemon.js'));
 
 const archive = join(out, 'vsrustium-termux-arm64.tar.gz');
 await Bun.$`tar -czf ${archive} -C ${out} app exthost`;

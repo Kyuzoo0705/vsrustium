@@ -76,6 +76,11 @@ fn stage_shared_app() -> bool {
 	.unwrap_or(false)
 }
 
+/// The Termux runtime, staged from the `android-runtime` release (`android/termux/README.md`).
+pub(crate) const TERMUX_HOME: &str = "/data/data/com.termux/files/home/.vsrustium";
+pub(crate) const TERMUX_EXTHOST: &str = "/data/data/com.termux/files/home/.vsrustium/exthost";
+pub(crate) const TERMUX_APP: &str = "/data/data/com.termux/files/home/.vsrustium/app";
+
 /// The roots the UI reads. The runtime itself lives in Termux home; the pieces the APK must read (`product.json`,
 /// built-in extensions) are copied to shared media by the runtime stager, whose symlink-heavy host tree stays in
 /// Termux home.

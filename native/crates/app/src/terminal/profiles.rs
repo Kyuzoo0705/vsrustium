@@ -139,7 +139,14 @@ pub fn default_profile(profiles: &[Profile], default_name: Option<&str>, system_
     }
 }
 
+/// Android's shell lives in Termux (the PTY daemon spawns it); the APK's own env has no `$SHELL`.
+#[cfg(target_os = "android")]
+pub fn system_shell(_env: &HashMap<String, String>) -> String {
+    "/data/data/com.termux/files/usr/bin/bash".into()
+}
+
 /// shell.ts `getSystemShellUnixLike`: $SHELL, else the user's login shell, else `sh`; `/bin/false` means `/bin/bash`.
+#[cfg(not(target_os = "android"))]
 pub fn system_shell(env: &HashMap<String, String>) -> String {
     let shell = env.get("SHELL").cloned().filter(|shell| !shell.is_empty()).or_else(login_shell).unwrap_or_else(|| "sh".into());
     if shell == "/bin/false" { "/bin/bash".into() } else { shell }
