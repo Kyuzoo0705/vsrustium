@@ -95,6 +95,16 @@ jobs:
             | tar -xz --strip-components=1 -C "$HOME/.cargo/bin"
           chmod +x "$HOME/.cargo/bin/cargo-ndk"*
 
+      - name: Zig 0.17.1
+        # Builds libghostty-vt for the terminal (libghostty-vt-sys's build.rs), as linux.yml does.
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          tar xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
+
+      - run: port/tools/fetch-ghostty-zig-packages
+
       - name: VS Code source
         # The app's and files' build scripts scan upstream/src; a shallow clone is enough for a check.
         run: git clone --branch 1.148.0 --depth 1 https://github.com/microsoft/vscode upstream
