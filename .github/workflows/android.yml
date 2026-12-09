@@ -22,6 +22,46 @@ defaults:
     shell: bash
 
 jobs:
+  # The Android transport (loopback TCP, Termux launch) only compiles under the Android cfg; this job catches it
+  # without building an APK. Desktop CI still owns the full test suite.
+  check-exthost:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+          add-to-path: false
+
+      - name: Point cargo-ndk at the NDK
+        run: echo "ANDROID_NDK_HOME=${{ steps.ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> target
+
+      - name: Install cargo-ndk
+        run: |
+          mkdir -p "$HOME/.cargo/bin"
+          curl -fsSL https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-musl-v4.1.2.tgz \
+            | tar -xz --strip-components=1 -C "$HOME/.cargo/bin"
+          chmod +x "$HOME/.cargo/bin/cargo-ndk"*
+
+      - name: VS Code source
+        # build scripts scan upstream/src for the NLS index; a shallow clone is enough for cargo check.
+        run: git clone --branch 1.148.0 --depth 1 https://github.com/microsoft/vscode upstream
+
+      - name: Check exthost for aarch64 Android
+        working-directory: native
+        run: cargo ndk -t arm64-v8a --platform 24 check -p exthost
+
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

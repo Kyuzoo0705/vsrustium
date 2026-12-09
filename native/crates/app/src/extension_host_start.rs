@@ -213,7 +213,7 @@ fn run_extension_host(
             host
         }
     };
-    let _ = status.unbounded_send(format!("{HANDSHAKE_PREFIX}{}", host.child.id()));
+    let _ = status.unbounded_send(format!("{HANDSHAKE_PREFIX}{}", host.child.as_ref().map_or(0, std::process::Child::id)));
     let mut session = Session::new(host);
     let folders: Vec<PathBuf> = workspace.iter().flat_map(|workspace| workspace.folders.iter().map(|folder| folder.path.clone())).collect();
     let mut watched = Vec::new();
