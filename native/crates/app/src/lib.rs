@@ -880,7 +880,7 @@ fn configure_unc_access(user_data: &Path, extensions_folder: &Path) {
 
 /// main.ts `resolveShellEnv` merged into `process.env`: a Dock launch gets the login shell's PATH for the host,
 /// terminals and tasks. Runs before the host and the UI start.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 fn apply_shell_env(force_disable: bool, user_data: &Path) -> Option<String> {
     let env: std::collections::HashMap<String, String> = std::env::vars_os().filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?))).collect();
     let user_settings = Settings::load(Registry::with_extensions(&[]), user_data.join("User"), None);
@@ -903,6 +903,13 @@ fn apply_shell_env(force_disable: bool, user_data: &Path) -> Option<String> {
 
 /// shellEnv.ts `getResolvedShellEnv` skips Windows: the process environment stays as it is.
 #[cfg(windows)]
+fn apply_shell_env(_force_disable: bool, _user_data: &Path) -> Option<String> {
+    None
+}
+
+/// Android: the app process never runs a login shell; Termux's environment reaches the host and terminals through
+/// the loopback bridges, so there is nothing to resolve here.
+#[cfg(target_os = "android")]
 fn apply_shell_env(_force_disable: bool, _user_data: &Path) -> Option<String> {
     None
 }
