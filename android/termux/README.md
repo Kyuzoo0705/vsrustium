@@ -36,6 +36,11 @@ The app:
    `mkdir -p ~/.vsrustium && curl -L https://github.com/Kyuzoo0705/vsrustium/releases/download/android-runtime/vsrustium-termux-arm64.tar.gz | tar -xz -C ~/.vsrustium`
 
 The APK extracts `product.json` and the built-in extensions into its own shared media on first launch.
+An APK installed from a build older than the stable signing key must be uninstalled once: Android refuses an update signed with another key.
+
+## Signing
+
+The APK job signs with the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`, so every build installs over the last one; without them a local build is debug-signed.
 
 ## Files
 

@@ -3,6 +3,9 @@ plugins {
     id 'com.android.application'
 }
 
+// CI decodes the repository's stable signing key here; a local build without it is debug-signed.
+def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+
 android {
     namespace 'dev.vsrustium.android'
     compileSdk 35
@@ -12,10 +15,23 @@ android {
         // libnativewindow, which the ndk crate links for ANativeWindow, is API 26.
         minSdk 26
         targetSdk 35
-        versionCode 1
+        // Each CI run is an update: the same key (secrets) and a higher versionCode than the last APK.
+        versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE') ?: '1')
         versionName '0.1.0'
         ndk {
             abiFilters 'arm64-v8a'
+        }
+    }
+
+    signingConfigs {
+        if (keystorePath) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                // PKCS12 uses one password for the store and the key.
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD') ?: System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
         }
     }
 
@@ -23,8 +39,7 @@ android {
         release {
             // The Rust JNI callbacks and the IME proxy are called by name: keep every class as is.
             minifyEnabled false
-            // Milestone 0 ships debug-signed from CI; release signing is a secrets step later.
-            signingConfig signingConfigs.debug
+            signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
         }
     }
 

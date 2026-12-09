@@ -200,17 +200,39 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Release signing key
+        # One stable key across runs, or every APK is a new app that cannot update the installed one.
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "missing ANDROID_KEYSTORE_BASE64 secret" >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
       - name: Assemble the APK
         working-directory: android
-        run: gradle --no-daemon assembleDebug
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: gradle --no-daemon assembleRelease
 
       - name: Verify the workbench library is in the APK
-        run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep libvsrustium_android.so
+        run: unzip -l android/app/build/outputs/apk/release/app-release.apk | grep libvsrustium_android.so
+
+      - name: Verify the APK carries the update key
+        # A vanished secret silently falls back to a random debug key, which blocks every future update.
+        run: |
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)"
+          "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -q "CN=VSRustium"
 
       - uses: actions/upload-artifact@v4
         with:
           name: vsrustium-android-${{ github.sha }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Publish the APK
@@ -219,9 +241,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view android >/dev/null 2>&1 \
-            || gh release create android --title "Android APK" --notes "Installable arm64 debug APK. The extension host and terminals run in Termux; see android/termux/README.md." --latest=false
+            || gh release create android --title "Android APK" --notes "Installable arm64 APK, release-signed with the repository's key. The extension host and terminals run in Termux; see android/termux/README.md. Uninstall debug-signed builds from before this key once." --latest=false
           # gh release upload takes no #name suffix; the copy fixes the asset name the phone downloads.
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/vsrustium-android.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/vsrustium-android.apk"
           gh release upload android "$RUNNER_TEMP/vsrustium-android.apk" --clobber
           gh release delete-asset android app-debug.apk -y 2>/dev/null || true
 
