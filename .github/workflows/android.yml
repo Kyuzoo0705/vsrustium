@@ -61,6 +61,48 @@ jobs:
         working-directory: native
         run: cargo ndk -t arm64-v8a --platform 24 check -p gpui_android
 
+  # The full workbench crate against the device target. CI clones the VS Code tree its build script scans.
+  check-app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+          add-to-path: false
+
+      - name: Point cargo-ndk at the NDK
+        run: echo "ANDROID_NDK_HOME=${{ steps.ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Ensure the Android target is installed
+        run: rustup target add aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> target
+
+      - name: Install cargo-ndk
+        run: |
+          mkdir -p "$HOME/.cargo/bin"
+          curl -fsSL https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-musl-v4.1.2.tgz \
+            | tar -xz --strip-components=1 -C "$HOME/.cargo/bin"
+          chmod +x "$HOME/.cargo/bin/cargo-ndk"*
+
+      - name: VS Code source
+        # The app's and files' build scripts scan upstream/src; a shallow clone is enough for a check.
+        run: git clone --branch 1.148.0 --depth 1 https://github.com/microsoft/vscode upstream
+
+      - name: Check the workbench for aarch64 Android
+        working-directory: native
+        run: cargo ndk -t arm64-v8a --platform 24 check -p app
+
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

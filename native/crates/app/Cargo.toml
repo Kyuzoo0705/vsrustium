@@ -8,12 +8,19 @@ license.workspace = true
 name = "vsrustium"
 path = "src/main.rs"
 
+[lib]
+name = "app"
+path = "src/lib.rs"
+# Android loads the crate as libvsrustium_android.so through NativeActivity.
+crate-type = ["rlib", "cdylib"]
+
 [lints]
 workspace = true
 
 [dependencies]
 ghostty_vt = { path = "../ghostty_vt" }
 libc = "0.2"
+log = "0.4"
 anyhow.workspace = true
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -30,7 +37,6 @@ ttf-parser = "0.25"
 wuff = "0.2"
 raw-window-handle = "0.6"
 gpui.workspace = true
-gpui_platform = { workspace = true, features = ["font-kit", "wayland", "x11"] }
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 serde.workspace = true
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
@@ -44,6 +50,16 @@ search = { path = "../search" }
 textmate = { path = "../textmate" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 url = "2"
+
+# The desktop platform crate has no Android backend; the APK uses gpui_android instead.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+gpui_platform = { workspace = true, features = ["font-kit", "wayland", "x11"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+gpui_android = { path = "../gpui_android" }
+# native-activity's glue exports ANativeActivity_onCreate and calls android_main on its own thread.
+android-activity = { version = "0.6.1", features = ["native-activity"] }
+android_logger = "0.15"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
