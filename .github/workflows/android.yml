@@ -217,6 +217,10 @@ jobs:
         with:
           bun-version: 1.4.5
 
+      - name: Native build headers
+        # pnpm builds kerberos (the host's GSS-API proxy module) from source; runners lack its headers.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libkrb5-dev
+
       - name: VS Code 1.148.0
         env:
           GITHUB_TOKEN: ${{ github.token }}
