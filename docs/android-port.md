@@ -1,10 +1,8 @@
 # Android port
 
-Status: **milestone 0 (build + shell), CI green**. The APK from `.github/workflows/android.yml`
-opens a touch surface; it is not the workbench. This file is the map for the rest.
+Status: **workbench on Android, CI green**. The APK from `.github/workflows/android.yml` builds the real workbench (`libvsrustium_android.so`, GPUI on `android-activity`) and stages its shared app tree on first launch. The extension host and the terminals run in Termux over loopback TCP (`android/termux/README.md`). Runtime on a device is not yet checked.
 
-Verified: run `48273270208` builds `app-debug.apk` (12 MB, `dev.vsrustium.android`, arm64,
-minSdk 24); artifact `vsrustium-android-d90929d`. Runtime on device is not yet checked.
+Verified in CI: the workbench `cargo check`s for `aarch64-linux-android`; the APK job assembles the release library and signs it with the repository's stable key, so each APK installs over the last (the version code is the workflow run number). The Termux runtime job boots the extension host's handshake and opens a shell through the PTY daemon.
 
 ## Why this is a port, not a build flag
 
@@ -25,7 +23,7 @@ GameActivity, SAF, IME and Termux bridges. Here the equivalent backend must be w
 
 - `android/` Gradle + GameActivity shell, eframe/egui wgpu surface, touch dots.
 - `.github/workflows/android.yml`: NDK 27 + cargo-ndk + Gradle 8.9, arm64 debug APK artifact.
-- Debug-signed only. Move signing to `KEYSTORE_BASE64`/password secrets before any release.
+- One stable signing key (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` secrets) and a version code per run.
 
 ### 1. `gpui_android`
 
@@ -54,9 +52,7 @@ platform-neutral.
 - VS Code upstream: Actions checks out 1.148.0 and `pnpm compile` as CI already does. The
   workbench needs those files staged into app storage on first run, like the desktop app reads
   them now.
-- Extension host: **Bun has no Android build.** Ship the workbench without extensions first;
-  later either run Bun in Termux over a socket or embed a minimal Node. Do not block
-  milestone 2 on this.
+- Extension host: Bun has no in-APK build, so it runs in Termux. The workbench sends `RUN_COMMAND` with the port it listens on and the host connects back over loopback `127.0.0.1`; `android/termux/README.md` has the contract and setup.
 
 ### 3. Touch and keyboard from the desktop UI
 
@@ -68,16 +64,7 @@ platform-neutral.
 
 ### 4. Terminal through Termux
 
-Android 10+ forbids `exec` of binaries outside the APK lib dir, so the pty in
-`app/src/terminal/pty.rs` cannot spawn a shell. The artcraft CoimanIDE pattern is the reference:
-
-- `TermuxBroker.java`: send commands with Termux's `RUN_COMMAND` intent
-  (`com.termux.RUN_COMMAND`), permission `com.termux.permission.RUN_COMMAND`, with
-  `allow-external-apps=true` on the Termux side;
-- stage stdin/stdout/stderr through files/FIFOs under shared storage
-  (`/sdcard/Documents/VSRustiumTermux/`), as CoimanIDE's C shims do;
-- keep VS Code's terminal UI and `ghostty_vt`; replace only the process backend. No job
-  control, no full-screen TUIs, no signals — document that limit in the terminal.
+Android 10+ forbids `exec` of binaries outside the APK lib dir, so the pty cannot spawn a shell itself. Bun's PTY runs in Termux instead (`android/termux/pty-daemon.js`), one loopback TCP connection per terminal, newline-delimited JSON (`{pid}`, `{data}` base64, `{exit}`) — not the CoimanIDE FIFO shims, which need a C helper and no job control.
 
 ## Build and test
 
