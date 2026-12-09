@@ -19,12 +19,21 @@ The app:
 `exthost-preload.js` is loaded with `bun --preload` before the bundle. It treats an all-digit
 `VSCODE_EXTHOST_IPC_HOOK` as `127.0.0.1:<port>`; a normal socket path still works, so the same bundle runs on desktop.
 
+## Setup (once)
+
+1. Install Bun in Termux: `pkg install bun`.
+2. Download the runtime from the `android-runtime` release:
+   `curl -L -o /tmp/vsrustium.tar.gz https://github.com/Kyuzoo0705/vsrustium/releases/download/android-runtime/vsrustium-termux-arm64.tar.gz`
+3. Extract it into Termux home, then stage the APK-readable part:
+   `mkdir -p ~/.vsrustium && tar -xzf /tmp/vsrustium.tar.gz -C ~/.vsrustium && bash ~/.vsrustium/bootstrap.sh`
+4. Grant storage access once (`termux-setup-storage`) so the tarball's bootstrap can write `/sdcard`.
+
 ## Files
 
 - `run-exthost.sh` — Termux-side launcher; checks `bun`, sets the hook and exec's Bun.
 - `exthost-preload.js` — the TCP shim.
+- `bootstrap.sh` — copies `product.json` and the built-in extensions into shared media for the APK.
 
-The runtime (`bootstrap-exthost.js`, its `node_modules`, built-in extensions) is staged into Termux home by the app
-from the APK, not read from shared storage: `/sdcard` is mounted noexec and does not support the pnpm symlink layout.
-User extensions and the profile live on shared storage (`/sdcard/Android/media/dev.vsrustium.android/`) so both
-processes can read them.
+The runtime (`bootstrap-exthost.js`, its `node_modules`, built-in extensions) lives in `~/.vsrustium/app`: `/sdcard`
+mounts noexec and supports no symlinks, so the pnpm tree cannot live there. User extensions and the profile live on
+shared storage (`/sdcard/Android/media/dev.vsrustium.android/`) so both processes can read them.

@@ -191,3 +191,47 @@ jobs:
           name: vsrustium-android-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  # The extension host and the app tree the APK scans, for Termux (docs/android-port/full-stack.md). The APK cannot
+  # exec Bun and cannot read Termux home; this tarball is staged into ~/.vsrustium and shared media once.
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: VS Code 1.148.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git clone --branch 1.148.0 --depth 1 https://github.com/microsoft/vscode upstream
+          cd upstream
+          VSCODE_SKIP_NODE_VERSION_CHECK=1 npx -y pnpm@12.16.0 install
+          npx -y pnpm@12.16.0 run compile
+
+      - run: bun port/tools/build-exthost
+
+      - run: port/tools/package-termux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: termux-runtime
+          path: out-termux/vsrustium-termux-arm64.tar.gz
+
+      - name: Publish the runtime release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-runtime >/dev/null 2>&1 \
+            || gh release create android-runtime --title "Android runtime" --notes "Termux extension host and app tree for the Android APK. Extract into ~/.vsrustium and run bootstrap.sh; see android/termux/README.md." --latest=false
+          gh release upload android-runtime out-termux/vsrustium-termux-arm64.tar.gz --clobber

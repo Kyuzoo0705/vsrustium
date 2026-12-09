@@ -204,6 +204,7 @@ fn run_extension_host(
             let host = {
                 // Bun runs in Termux (another UID): the APK asks it to start the host over loopback TCP.
                 let _ = &host_debug;
+                remap_to_termux(&mut init, &app_root);
                 let options = HostOptions { runtime, entry: &entry, extra_env: Vec::new(), extra_args: Vec::new(), inbox };
                 start_external_host(options, &init)?
             };
@@ -293,8 +294,9 @@ const EXITED_LINE: &str = "extension host exited";
 #[cfg(target_os = "android")]
 fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> anyhow::Result<ExtensionHost> {
     use jni::objects::JValue;
-    /// Where the Termux bootstrap stages the host (`android/termux`).
+    /// Where the runtime tarball puts the host and the app tree (`android/termux`).
     const DIR: &str = "/data/data/com.termux/files/home/.vsrustium/exthost";
+    const APP: &str = "/data/data/com.termux/files/home/.vsrustium/app";
     ExtensionHost::start_external(options, init_data, |hook| {
         let port = hook.to_string_lossy().into_owned();
         let sent = gpui_android::android::jni::with_env(|env| {
@@ -303,7 +305,7 @@ fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> a
             let string = |env: &mut jni::Env<'_>, value: &str| env.new_string(value).map_err(|error| error.to_string());
             let port = string(env, &port)?;
             let script = string(env, &format!("{DIR}/run-exthost.sh"))?;
-            let bundle = string(env, &format!("{DIR}/bootstrap-exthost.js"))?;
+            let bundle = string(env, &format!("{APP}/out-exthost/bootstrap-exthost.js"))?;
             let preload = string(env, &format!("{DIR}/exthost-preload.js"))?;
             let workdir = string(env, DIR)?;
             let result = env.call_static_method(
@@ -324,4 +326,18 @@ fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> a
         anyhow::ensure!(sent, "Termux RUN_COMMAND was not accepted");
         Ok(())
     })
+}
+
+/// Points the built-in extensions and `appRoot` at the Termux app tree, whose symlinks resolve; shared media keeps
+/// no symlinks, so the host could not load their packages from there. User extensions stay where they are.
+#[cfg(target_os = "android")]
+fn remap_to_termux(init: &mut serde_json::Value, shared_app_root: &std::path::Path) {
+    const TERMUX_APP: &str = "file:///data/data/com.termux/files/home/.vsrustium/app";
+    let shared = format!("file://{}", shared_app_root.display());
+    init["environment"]["appRoot"] = json!(TERMUX_APP);
+    for extension in init["extensions"]["allExtensions"].as_array_mut().into_iter().flatten() {
+        if let Some(rest) = extension["extensionLocation"].as_str().and_then(|location| location.strip_prefix(&shared)) {
+            extension["extensionLocation"] = json!(format!("{TERMUX_APP}{rest}"));
+        }
+    }
 }

@@ -1,0 +1,28 @@
+#!/usr/bin/env bun
+// Packages the app tree for the Termux-hosted extension host (docs/android-port/full-stack.md): `out-termux/app` is
+// what `~/.vsrustium/app` becomes on the phone, with pnpm's symlinks kept (extract with tar into ext4 home, never
+// into shared media). `bootstrap.sh` stages product.json and the built-in extensions the APK scans into shared media,
+// where the APK can read them. Run on Linux after the VS Code tree is installed and compiled and
+// `bun port/tools/build-exthost`, as .github/workflows/android.yml's runtime job does.
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildProduct, copyAppFiles } from './app-files.ts';
+import { vscodeSrc } from './vscode-src.ts';
+
+const platform = 'linux';
+const arch = 'arm64';
+const out = process.env.OUT ?? join(process.cwd(), 'out-termux');
+rmSync(out, { recursive: true, force: true });
+const app = join(out, 'app');
+mkdirSync(app, { recursive: true });
+writeFileSync(join(app, 'product.json'), JSON.stringify(await buildProduct(), null, '\t'));
+await copyAppFiles(app, process.env.VSCODE_GPUI_EXTENSIONS ?? join(vscodeSrc, 'extensions'), platform, arch);
+
+mkdirSync(join(out, 'exthost'));
+cpSync('android/termux/run-exthost.sh', join(out, 'exthost/run-exthost.sh'), { mode: 0o755 });
+cpSync('android/termux/exthost-preload.js', join(out, 'exthost/exthost-preload.js'));
+cpSync('android/termux/bootstrap.sh', join(out, 'bootstrap.sh'), { mode: 0o755 });
+
+const archive = join(out, 'vsrustium-termux-arm64.tar.gz');
+await Bun.$`tar -czf ${archive} -C ${out} app exthost bootstrap.sh`;
+console.log(archive);
