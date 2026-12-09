@@ -1,5 +1,6 @@
 //! Parent side of the extension host connection: starts the host process on Bun or Node,
-//! speaks `PersistentProtocol` over a Unix socket (a named pipe on Windows), and runs the Ready / init data / Initialized handshake.
+//! speaks `PersistentProtocol` over a Unix socket (a named pipe on Windows, loopback TCP on Android, where the host
+//! runs in Termux), and runs the Ready / init data / Initialized handshake.
 
 pub mod activation_events;
 pub mod console;
@@ -30,7 +31,9 @@ pub mod zip;
 pub mod pipe;
 
 use std::io::{Read, Write};
-#[cfg(unix)]
+#[cfg(target_os = "android")]
+use std::net::{TcpListener as Listener, TcpStream as Stream};
+#[cfg(all(unix, not(target_os = "android")))]
 use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -185,7 +188,8 @@ struct WriterState {
 
 /// A started extension host. Dropping it sends Terminate and kills the process.
 pub struct ExtensionHost {
-    pub child: Child,
+    /// The host process, when this side spawned it; none for `start_external` (Android: Termux spawns Bun).
+    pub child: Option<Child>,
     writer: Arc<Mutex<WriterState>>,
     incoming: Receiver<Incoming>,
     socket_path: PathBuf,
@@ -200,17 +204,41 @@ pub struct HostOptions<'a> {
     pub inbox: Inbox,
 }
 
+/// A bound host socket: the listener and the value of `VSCODE_EXTHOST_IPC_HOOK` that reaches it.
+struct Bound {
+    listener: Listener,
+    hook: PathBuf,
+}
+
+/// Binds the host socket. Android uses loopback TCP because the host runs in Termux, another UID: a Unix socket file
+/// in the app's data directory is unreachable, and shared storage mounts noexec/no-sockets.
+fn bind() -> anyhow::Result<Bound> {
+    #[cfg(target_os = "android")]
+    {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+        let port = listener.local_addr()?.port();
+        Ok(Bound { listener, hook: PathBuf::from(port.to_string()) })
+    }
+    #[cfg(all(unix, not(target_os = "android")))]
+    {
+        let hook = std::env::temp_dir().join(format!("vscode-gpui-exthost-{}-{}.sock", std::process::id(), unique()));
+        // A killed earlier process with the same (reused) pid leaves its socket file; bind fails with EADDRINUSE.
+        let _ = std::fs::remove_file(&hook);
+        let listener = Listener::bind(&hook)?;
+        Ok(Bound { listener, hook })
+    }
+    #[cfg(windows)]
+    {
+        let hook = PathBuf::from(pipe::random_ipc_handle());
+        let listener = Listener::bind(&hook)?;
+        Ok(Bound { listener, hook })
+    }
+}
+
 impl ExtensionHost {
     /// Starts the host and completes the handshake with `init_data` (an `IExtensionHostInitData`).
     pub fn start(options: HostOptions, init_data: &serde_json::Value) -> anyhow::Result<Self> {
-        #[cfg(unix)]
-        let socket_path = std::env::temp_dir().join(format!("vscode-gpui-exthost-{}-{}.sock", std::process::id(), unique()));
-        // A killed earlier process with the same (reused) pid leaves its socket file; bind fails with EADDRINUSE.
-        #[cfg(unix)]
-        let _ = std::fs::remove_file(&socket_path);
-        #[cfg(windows)]
-        let socket_path = PathBuf::from(pipe::random_ipc_handle());
-        let mut listener = Listener::bind(&socket_path)?;
+        let Bound { mut listener, hook } = bind()?;
 
         let mut command = Command::new(options.runtime.executable());
         command
@@ -218,7 +246,7 @@ impl ExtensionHost {
             .args(options.extra_args)
             .arg(options.entry)
             .arg("--skipWorkspaceStorageLock")
-            .env("VSCODE_EXTHOST_IPC_HOOK", &socket_path)
+            .env("VSCODE_EXTHOST_IPC_HOOK", &hook)
             .env("VSCODE_HANDLES_UNCAUGHT_ERRORS", "true")
             // Bun uploads crash reports to bun.report unless DO_NOT_TRACK is set; the port sends nothing.
             .env("DO_NOT_TRACK", "1")
@@ -226,13 +254,26 @@ impl ExtensionHost {
         hide_console(&mut command);
         let child = command.spawn()?;
 
-        let stream = accept_with_timeout(&mut listener, Duration::from_secs(30))?;
+        Self::accept(options, &mut listener, hook, Some(child), init_data)
+    }
+
+    /// Binds the socket, hands its hook to `launch`, then waits for the host it started elsewhere to connect.
+    /// Android has no other way to start Bun (exec from the APK is blocked); Termux launches it via `RUN_COMMAND`.
+    pub fn start_external(options: HostOptions, init_data: &serde_json::Value, launch: impl FnOnce(&Path) -> anyhow::Result<()>) -> anyhow::Result<Self> {
+        let Bound { mut listener, hook } = bind()?;
+        launch(&hook)?;
+        Self::accept(options, &mut listener, hook, None, init_data)
+    }
+
+    /// The Ready / init data / Initialized handshake over an accepted connection.
+    fn accept(options: HostOptions, listener: &mut Listener, hook: PathBuf, child: Option<Child>, init_data: &serde_json::Value) -> anyhow::Result<Self> {
+        let stream = accept_with_timeout(listener, Duration::from_secs(30))?;
         let reader_stream = stream.try_clone()?;
         let writer = Arc::new(Mutex::new(WriterState { stream, outgoing_id: 0, incoming_id: 0 }));
         let Inbox { sender, receiver: incoming } = options.inbox;
         spawn_reader(reader_stream, writer.clone(), sender);
 
-        let host = ExtensionHost { child, writer, incoming, socket_path };
+        let host = ExtensionHost { child, writer, incoming, socket_path: hook };
         host.expect_one_byte(MESSAGE_READY)?;
         host.send(serde_json::to_vec(init_data)?);
         host.expect_one_byte(MESSAGE_INITIALIZED)?;
@@ -281,15 +322,19 @@ impl ExtensionHost {
         let Inbox { sender, receiver: incoming } = inbox;
         spawn_reader(stream, writer.clone(), sender);
         let child = Command::new("sleep").arg("60").spawn().unwrap();
-        (ExtensionHost { child, writer, incoming, socket_path: PathBuf::new() }, peer)
+        (ExtensionHost { child: Some(child), writer, incoming, socket_path: PathBuf::new() }, peer)
     }
 }
 
 impl Drop for ExtensionHost {
     fn drop(&mut self) {
         self.terminate();
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        // The port has no file to remove; the Termux host exits on Terminate.
+        #[cfg(all(unix, not(target_os = "android")))]
         let _ = std::fs::remove_file(&self.socket_path);
     }
 }
