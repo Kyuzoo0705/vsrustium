@@ -8,6 +8,7 @@ on:
     branches: [android-port]
     paths:
       - 'android/**'
+      - 'native/**'
       - '.github/workflows/android.yml'
 
 permissions:
@@ -22,6 +23,41 @@ defaults:
     shell: bash
 
 jobs:
+  # Compiles the Android backend for the device target in CI; the phone has no space for a Rust build.
+  check-gpui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+          add-to-path: false
+
+      - name: Point cargo-ndk at the NDK
+        run: echo "ANDROID_NDK_HOME=${{ steps.ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> target
+
+      - name: Install cargo-ndk
+        run: |
+          mkdir -p "$HOME/.cargo/bin"
+          curl -fsSL https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-musl-v4.1.2.tgz \
+            | tar -xz --strip-components=1 -C "$HOME/.cargo/bin"
+          chmod +x "$HOME/.cargo/bin/cargo-ndk"*
+
+      - name: Check gpui_android for aarch64 Android
+        working-directory: native
+        run: cargo ndk -t arm64-v8a --platform 24 check -p gpui_android
+
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

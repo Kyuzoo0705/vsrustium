@@ -33,6 +33,10 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # GPUI from gpui-fast, a Zed GPUI fork with Retained Mode (port/notes.md "GPUI on gpui-fast"); each crate used is Apache-2.0 (port/tools/check-licenses).
 gpui = { git = "https://github.com/longbridge/gpui-fast", rev = "f0a91cf952678e4d205da1ec189b6d134e975bcd" }
 gpui_platform = { git = "https://github.com/longbridge/gpui-fast", rev = "f0a91cf952678e4d205da1ec189b6d134e975bcd" }
+# The renderer gpui-mobile's Android window uses; the fork's gpui_wgpu at the same rev.
+gpui_wgpu = { git = "https://github.com/longbridge/gpui-fast", rev = "f0a91cf952678e4d205da1ec189b6d134e975bcd" }
+# The wgpu revision gpui-fast pins (30.0.1 lacks the Vulkan surface-drop fix); Android adds vulkan/gles features.
+wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007", default-features = false }
 
 # The GPUI crates the port changes, copied from that commit (vendor/README.md); every gpui-fast crate uses them.
 [patch."https://github.com/longbridge/gpui-fast"]

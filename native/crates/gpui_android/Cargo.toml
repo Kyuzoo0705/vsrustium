@@ -1,0 +1,41 @@
+[package]
+name = "gpui_android"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Android platform backend for GPUI, adapted from itsbalamurali/gpui-mobile (Apache-2.0)"
+publish = false
+
+[lib]
+name = "gpui_android"
+crate-type = ["rlib"]
+
+# Vendored from gpui-mobile, which writes `unsafe` in the pre-2024 style (`unsafe_op_in_unsafe_fn`
+# is denied workspace-wide); opting out keeps the port reviewable against upstream. Our own crates keep the gate.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"
+
+[target.'cfg(target_os = "android")'.dependencies]
+gpui = { workspace = true, default-features = false }
+gpui_wgpu = { workspace = true, features = ["font-kit"] }
+wgpu = { workspace = true, features = ["vulkan", "gles", "wgsl"] }
+anyhow.workspace = true
+log = "0.4"
+parking_lot = "0.12"
+futures = "0.3"
+libc = "0.2"
+raw-window-handle = "0.6"
+serde = { workspace = true }
+serde_json.workspace = true
+
+# JNI / NDK
+jni = "0.22"
+ndk = { version = "0.9", features = ["nativewindow"] }
+ndk-context = "0.1"
+ndk-sys = "0.6"
+# The app chooses the activity glue (`game-activity` in the manifest's GameActivity); the backend only needs AndroidApp.
+android-activity = { version = "0.6.1", default-features = false }
+android_logger = "0.15"
+
+# TalkBack/UiAutomator; pinned to the accesskit 0.24 the vendored gpui uses.
+accesskit_android = { version = "=0.7.5", features = ["embedded-dex"] }
