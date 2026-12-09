@@ -7,3 +7,10 @@
 /node_modules
 /port/results/raw
 /result
+
+# Android (Gradle/cargo-ndk)
+/android/app/build
+/android/app/src/main/jniLibs
+/android/rust/target
+/android/.gradle
+/android/build

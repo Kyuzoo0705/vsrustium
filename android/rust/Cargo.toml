@@ -1,0 +1,27 @@
+[package]
+name = "vsrustium-android"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+name = "vsrustium_android"
+crate-type = ["cdylib"]
+
+# Milestone 0 shell. The real app replaces eframe with the gpui_android backend;
+# see docs/android-port.md. Keep this crate out of native/ so host CI is untouched.
+[dependencies]
+eframe = { version = "0.37", default-features = false, features = [
+  "default_fonts",
+  "wgpu",
+  "android-game-activity",
+] }
+android-activity = { version = "0.6", features = ["game-activity"] }
+android_logger = "0.15"
+log = "0.4"
+
+[profile.release]
+lto = "thin"
+opt-level = "s"
+strip = "symbols"

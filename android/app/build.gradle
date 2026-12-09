@@ -1,0 +1,53 @@
+// Adapted from MostafaXS1/artcraft-android (MIT, see NOTICE).
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.vsrustium.android'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'dev.vsrustium.android'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    buildTypes {
+        release {
+            // GameActivity calls into Java by name from native code: keep every class as is.
+            minifyEnabled false
+            // Milestone 0 ships debug-signed from CI; release signing is a secrets step later.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            // cargo-ndk writes libvsrustium_android.so here before Gradle runs.
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Store the library uncompressed and page-aligned: loaded straight from the APK.
+            useLegacyPackaging = false
+        }
+    }
+}
+
+dependencies {
+    // The Java half of GameActivity; android-activity (Rust) provides the native glue.
+    implementation 'androidx.games:games-activity:4.4.0'
+}

@@ -1,0 +1,4 @@
+// Adapted from MostafaXS1/artcraft-android (MIT, see NOTICE).
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
