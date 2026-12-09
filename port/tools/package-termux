@@ -4,7 +4,7 @@
 // into shared media). `bootstrap.sh` stages product.json and the built-in extensions the APK scans into shared media,
 // where the APK can read them. Run on Linux after the VS Code tree is installed and compiled and
 // `bun port/tools/build-exthost`, as .github/workflows/android.yml's runtime job does.
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildProduct, copyAppFiles } from './app-files.ts';
 import { vscodeSrc } from './vscode-src.ts';
@@ -19,9 +19,11 @@ writeFileSync(join(app, 'product.json'), JSON.stringify(await buildProduct(), nu
 await copyAppFiles(app, process.env.VSCODE_GPUI_EXTENSIONS ?? join(vscodeSrc, 'extensions'), platform, arch);
 
 mkdirSync(join(out, 'exthost'));
-cpSync('android/termux/run-exthost.sh', join(out, 'exthost/run-exthost.sh'), { mode: 0o755 });
+cpSync('android/termux/run-exthost.sh', join(out, 'exthost/run-exthost.sh'));
+chmodSync(join(out, 'exthost/run-exthost.sh'), 0o755);
 cpSync('android/termux/exthost-preload.js', join(out, 'exthost/exthost-preload.js'));
-cpSync('android/termux/run-pty-daemon.sh', join(out, 'exthost/run-pty-daemon.sh'), { mode: 0o755 });
+cpSync('android/termux/run-pty-daemon.sh', join(out, 'exthost/run-pty-daemon.sh'));
+chmodSync(join(out, 'exthost/run-pty-daemon.sh'), 0o755);
 cpSync('android/termux/pty-daemon.js', join(out, 'exthost/pty-daemon.js'));
 
 const archive = join(out, 'vsrustium-termux-arm64.tar.gz');
