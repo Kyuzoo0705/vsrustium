@@ -132,6 +132,28 @@ mod pasteboard {
     pub fn write_find_text(_text: &str) {}
 }
 
+/// shortcut: no file list or HTML formats on Android yet, as on Linux; the find text is macOS-only upstream.
+#[cfg(all(not(test), target_os = "android"))]
+mod pasteboard {
+    pub fn write_data(_format: &str, _data: &[u8]) {}
+
+    pub fn add_data(_format: &str, _data: &[u8]) {}
+
+    pub fn read_data(_format: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    pub fn has(_format: &str) -> bool {
+        false
+    }
+
+    pub fn read_find_text() -> String {
+        String::new()
+    }
+
+    pub fn write_find_text(_text: &str) {}
+}
+
 /// Tests run in parallel and must not touch the machine's pasteboards: each test thread has its own.
 #[cfg(test)]
 mod pasteboard {

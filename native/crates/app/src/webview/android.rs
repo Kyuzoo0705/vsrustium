@@ -25,25 +25,25 @@ impl Native {
         Native
     }
 
-    fn evaluate(&self, _script: &str) {}
+    pub(super) fn evaluate(&self, _script: &str) {}
 
-    fn view(&self) -> View {
+    pub(super) fn view(&self) -> View {
         Rc::new(Host)
     }
 
-    fn hide(&self) {}
+    pub(super) fn hide(&self) {}
 
-    fn take_keyboard(&self) {}
+    pub(super) fn take_keyboard(&self) {}
 
-    fn release_keyboard(&self) {}
+    pub(super) fn release_keyboard(&self) {}
 
-    fn has_keyboard(&self) -> bool {
+    pub(super) fn has_keyboard(&self) -> bool {
         false
     }
 
-    fn clipboard_command(&self, _command: &str) {}
+    pub(super) fn clipboard_command(&self, _command: &str) {}
 
-    fn open_inspector(&self) {}
+    pub(super) fn open_inspector(&self) {}
 }
 
 pub struct ClipView;

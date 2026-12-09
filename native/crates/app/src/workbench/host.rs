@@ -446,6 +446,15 @@ pub(super) use crate::win32::is_always_on_top;
 #[cfg(target_os = "windows")]
 use crate::win32::set_always_on_top;
 
+// shortcut: Android windows have no always-on-top level; the setting is remembered only.
+#[cfg(target_os = "android")]
+pub(super) fn is_always_on_top(_window: &Window) -> bool {
+    false
+}
+
+#[cfg(target_os = "android")]
+fn set_always_on_top(_window: &Window, _on_top: bool) {}
+
 #[cfg(target_os = "linux")]
 thread_local! {
     /// The windows set always on top: Chromium's X11 and Wayland windows keep the z-order level they were given and

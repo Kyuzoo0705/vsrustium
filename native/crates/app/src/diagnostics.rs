@@ -385,12 +385,20 @@ fn load_average() -> [f64; 3] {
     [0.; 3]
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 fn load_average() -> [f64; 3] {
     let mut load_average = [0f64; 3];
     // SAFETY: getloadavg writes at most the 3 elements it is given.
     unsafe { libc::getloadavg(load_average.as_mut_ptr(), 3) };
     load_average
+}
+
+/// Android's libc omits `getloadavg`; `/proc/loadavg` holds the same three averages.
+#[cfg(target_os = "android")]
+fn load_average() -> [f64; 3] {
+    let text = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    let mut values = text.split_whitespace().map(|value| value.parse().unwrap_or_default());
+    [values.next().unwrap_or_default(), values.next().unwrap_or_default(), values.next().unwrap_or_default()]
 }
 
 /// base/node/id.ts `virtualMachineHint`: the share of external interface addresses whose MAC has a VM vendor prefix.

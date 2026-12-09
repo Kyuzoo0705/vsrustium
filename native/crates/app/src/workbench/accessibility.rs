@@ -566,6 +566,15 @@ pub(crate) fn screen_reader_running() -> bool {
 #[cfg(target_os = "windows")]
 pub(crate) fn watch_assistive_apps(_cx: &mut gpui::App) {}
 
+// shortcut: no screen reader detection on Android; TalkBack draws no accessibility tree here yet.
+#[cfg(target_os = "android")]
+pub(crate) fn screen_reader_running() -> bool {
+    false
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn watch_assistive_apps(_cx: &mut gpui::App) {}
+
 #[cfg(target_os = "linux")]
 static SCREEN_READER_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

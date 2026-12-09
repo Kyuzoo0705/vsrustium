@@ -18,6 +18,10 @@ pub use macos::{WATCHED_PATH, watch_policy_changes};
 mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::{WATCHED_PATH, watch_policy_changes};
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+pub use android::{WATCHED_PATH, watch_policy_changes};
 
 /// product.json `darwinBundleIdentifier`.
 pub const BUNDLE_IDENTIFIER: &str = "com.rokartur.vsrustium";
