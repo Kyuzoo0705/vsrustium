@@ -204,7 +204,7 @@ fn run_extension_host(
             let host = {
                 // Bun runs in Termux (another UID): the APK asks it to start the host over loopback TCP.
                 let _ = &host_debug;
-                remap_to_termux(&mut init, &app_root);
+                remap_to_termux(&mut init, &app_root, Path::new(crate::android_entry::TERMUX_APP));
                 let options = HostOptions { runtime, entry: &entry, extra_env: Vec::new(), extra_args: Vec::new(), inbox };
                 start_external_host(options, &init)?
             };
@@ -327,15 +327,38 @@ fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> a
 
 /// Points the built-in extensions and `appRoot` at the Termux app tree, whose symlinks resolve; shared media keeps
 /// no symlinks, so the host could not load their packages from there. User extensions stay where they are.
-#[cfg(target_os = "android")]
-fn remap_to_termux(init: &mut serde_json::Value, shared_app_root: &std::path::Path) {
-    let app_root = Path::new(crate::android_entry::TERMUX_APP);
+/// `file_uri` is a UriComponents object ($mid, scheme, path, ...), not a string: a string crashes the host's URI.revive.
+#[cfg(any(test, target_os = "android"))]
+fn remap_to_termux(init: &mut serde_json::Value, shared_app_root: &Path, app_root: &Path) {
     init["environment"]["appRoot"] = exthost::scan::file_uri(app_root);
     let shared = shared_app_root.to_string_lossy();
     for extension in init["extensions"]["allExtensions"].as_array_mut().into_iter().flatten() {
-        // `file_uri` is a UriComponents object ($mid, scheme, path, ...), not a string.
         let Some(path) = extension["extensionLocation"]["path"].as_str() else { continue };
         let Some(rest) = path.strip_prefix(shared.as_ref()) else { continue };
         extension["extensionLocation"]["path"] = json!(format!("{}{rest}", app_root.display()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::remap_to_termux;
+
+    #[test]
+    fn the_termux_remap_moves_builtins_and_keeps_uri_components() {
+        let uri = |path: &str| json!({ "$mid": 1, "scheme": "file", "authority": "", "path": path, "query": "", "fragment": "" });
+        let mut init = json!({
+            "environment": { "appRoot": uri("/shared/app") },
+            "extensions": { "allExtensions": [
+                { "extensionLocation": uri("/shared/app/extensions/git") },
+                { "extensionLocation": uri("/shared/extensions/user.ext") },
+            ] },
+        });
+        remap_to_termux(&mut init, std::path::Path::new("/shared/app"), std::path::Path::new("/termux/app"));
+        assert_eq!(init["environment"]["appRoot"]["path"], "/termux/app");
+        assert_eq!(init["environment"]["appRoot"]["$mid"], 1);
+        assert_eq!(init["extensions"]["allExtensions"][0]["extensionLocation"]["path"], "/termux/app/extensions/git");
+        assert_eq!(init["extensions"]["allExtensions"][1]["extensionLocation"]["path"], "/shared/extensions/user.ext");
     }
 }
