@@ -9,7 +9,8 @@ android {
 
     defaultConfig {
         applicationId 'dev.vsrustium.android'
-        minSdk 24
+        // libnativewindow, which the ndk crate links for ANativeWindow, is API 26.
+        minSdk 26
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
