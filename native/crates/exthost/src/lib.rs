@@ -243,14 +243,14 @@ impl ExtensionHost {
         let mut command = Command::new(options.runtime.executable());
         command
             .args(options.runtime.runtime_args())
-            .args(options.extra_args)
+            .args(&options.extra_args)
             .arg(options.entry)
             .arg("--skipWorkspaceStorageLock")
             .env("VSCODE_EXTHOST_IPC_HOOK", &hook)
             .env("VSCODE_HANDLES_UNCAUGHT_ERRORS", "true")
             // Bun uploads crash reports to bun.report unless DO_NOT_TRACK is set; the port sends nothing.
             .env("DO_NOT_TRACK", "1")
-            .envs(options.extra_env);
+            .envs(options.extra_env.iter().map(|(name, value)| (name, value)));
         hide_console(&mut command);
         let child = command.spawn()?;
 
