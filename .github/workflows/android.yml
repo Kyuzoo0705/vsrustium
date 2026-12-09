@@ -183,6 +183,9 @@ jobs:
         working-directory: android
         run: gradle --no-daemon assembleDebug
 
+      - name: Verify the workbench library is in the APK
+        run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep libvsrustium_android.so
+
       - uses: actions/upload-artifact@v4
         with:
           name: vsrustium-android-${{ github.sha }}
