@@ -118,6 +118,8 @@ jobs:
     needs: runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -201,6 +203,15 @@ jobs:
           name: vsrustium-android-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish the APK
+        # A fixed asset name: the phone downloads the latest build from the same link.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 \
+            || gh release create android --title "Android APK" --notes "Installable arm64 debug APK. The extension host and terminals run in Termux; see android/termux/README.md." --latest=false
+          gh release upload android android/app/build/outputs/apk/debug/app-debug.apk#vsrustium-android.apk --clobber
 
   # The extension host and the app tree the APK scans, for Termux (docs/android-port/full-stack.md). The APK cannot
   # exec Bun and cannot read Termux home; this tarball is staged into ~/.vsrustium and shared media once.
