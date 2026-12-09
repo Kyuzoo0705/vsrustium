@@ -182,6 +182,9 @@ jobs:
           name: termux-shared
           path: android/app/src/main/assets
 
+      - name: Name the shared tree the app extracts (StageApp.java)
+        run: mv android/app/src/main/assets/vsrustium-shared-arm64.zip android/app/src/main/assets/shared-app.zip
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
