@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -27,12 +27,19 @@ pub struct Pty {
     cwd: String,
 }
 
-/// The daemon's loopback port, started on the first terminal.
-static PORT: OnceLock<u16> = OnceLock::new();
+/// The daemon's loopback port, started on the first terminal; cleared when the daemon turns out to be gone.
+static PORT: Mutex<Option<u16>> = Mutex::new(None);
 
 impl Pty {
     pub fn spawn(executable: &Path, args: &[String], cwd: &Path, env: &HashMap<String, String>, cols: u16, rows: u16, events: UnboundedSender<PtyEvent>) -> io::Result<Pty> {
-        let stream = connect(daemon_port()?)?;
+        let stream = match connect(daemon_port()?) {
+            Ok(stream) => stream,
+            // Termux may have been killed since; start a fresh daemon once.
+            Err(_) => {
+                *PORT.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+                connect(daemon_port()?)?
+            }
+        };
         stream.set_nodelay(true)?;
         let launch = serde_json::json!({
             "file": executable.to_string_lossy(),
@@ -114,12 +121,13 @@ impl Drop for Pty {
 
 /// Starts the daemon on a free loopback port the first time a terminal opens.
 fn daemon_port() -> io::Result<u16> {
-    if let Some(port) = PORT.get() {
-        return Ok(*port);
+    let mut current = PORT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(port) = *current {
+        return Ok(port);
     }
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
     launch_daemon(port)?;
-    let _ = PORT.set(port);
+    *current = Some(port);
     Ok(port)
 }
 
