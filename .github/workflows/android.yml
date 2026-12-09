@@ -43,6 +43,9 @@ jobs:
         with:
           targets: aarch64-linux-android
 
+      - name: Ensure the Android target is installed
+        run: rustup target add aarch64-linux-android
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native -> target
