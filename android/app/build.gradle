@@ -48,6 +48,9 @@ android {
 }
 
 dependencies {
+    // AppCompat pulls kotlin-stdlib 1.8.22 while older transitive artifacts pull the split jdk7/jdk8;
+    // align them or checkDebugDuplicateClasses fails.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     // Theme.VSRustium extends Theme.AppCompat.NoActionBar.
     implementation 'androidx.appcompat:appcompat:1.7.0'
 }

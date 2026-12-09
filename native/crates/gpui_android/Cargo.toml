@@ -17,7 +17,8 @@ unsafe_op_in_unsafe_fn = "allow"
 
 [target.'cfg(target_os = "android")'.dependencies]
 gpui = { workspace = true, default-features = false }
-gpui_wgpu = { workspace = true, features = ["font-kit"] }
+# No `font-kit`: its feature pulls fontconfig on every target, and the plain matcher in gpui_wgpu is enough.
+gpui_wgpu.workspace = true
 wgpu = { workspace = true, features = ["vulkan", "gles", "wgsl"] }
 anyhow.workspace = true
 log = "0.4"
