@@ -218,8 +218,11 @@ jobs:
           bun-version: 1.4.5
 
       - name: Native build headers
-        # pnpm builds kerberos (the host's GSS-API proxy module) from source; runners lack its headers.
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libkrb5-dev
+        # pnpm builds kerberos, native-keymap, keytar and node-pty from source; runners lack their headers.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config clang libasound2-dev libdbus-1-dev \
+            libkrb5-dev libsecret-1-dev libssl-dev libx11-dev libx11-xcb-dev libxcb1-dev libxkbcommon-x11-dev libxkbfile-dev libzstd-dev
 
       - name: VS Code 1.148.0
         env:
