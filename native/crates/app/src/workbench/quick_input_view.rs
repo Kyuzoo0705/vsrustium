@@ -1237,6 +1237,9 @@ fn system_reduces_transparency() -> bool {
     // shortcut: Windows' transparency effects setting is not read; port/ledger.md M24 row app/src/workbench/accessibility.rs:531.
     #[cfg(target_os = "windows")]
     return false;
+    // shortcut: Android draws no transparency behind this view; read its window opacity when a device needs it.
+    #[cfg(target_os = "android")]
+    return false;
 }
 
 #[cfg(test)]

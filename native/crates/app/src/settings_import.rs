@@ -30,6 +30,9 @@ pub fn sources(home: &Path) -> Vec<Source> {
     // shortcut: the default %APPDATA%, not FOLDERID_RoamingAppData; read it when a user moves AppData.
     #[cfg(target_os = "windows")]
     let support = home.join("AppData").join("Roaming");
+    // No other editor keeps its user data under the Android profile, so nothing is found there.
+    #[cfg(target_os = "android")]
+    let support = home.join(".config");
     sources_in(home, &support)
 }
 

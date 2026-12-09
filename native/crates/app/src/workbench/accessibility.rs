@@ -146,6 +146,9 @@ impl Workbench {
             // shortcut: motion never reduced by the OS yet; port/ledger.md M24 row app/src/workbench/accessibility.rs:531.
             #[cfg(target_os = "windows")]
             _ => false,
+            // shortcut: Android's animator duration scale is not read yet; read it when a device needs it.
+            #[cfg(target_os = "android")]
+            _ => false,
         }
     }
 
