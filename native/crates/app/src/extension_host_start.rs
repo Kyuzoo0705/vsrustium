@@ -200,11 +200,22 @@ fn run_extension_host(
     let host = match launch.process {
         HostProcess::Runtime(runtime) => {
             let entry = exthost_entry(&app_root);
-            let (runtime, extra_args) = match host_debug.port {
-                Some(port) => (Runtime::Node, host_debug.node_args(port)),
-                None => (runtime, Vec::new()),
+            #[cfg(target_os = "android")]
+            let host = {
+                // Bun runs in Termux (another UID): the APK asks it to start the host over loopback TCP.
+                let _ = &host_debug;
+                let options = HostOptions { runtime, entry: &entry, extra_env: Vec::new(), extra_args: Vec::new(), inbox };
+                start_external_host(options, &init)?
             };
-            ExtensionHost::start(HostOptions { runtime, entry: &entry, extra_env: host_debug.env.into_iter().chain(files::unc::utility_process_env()).collect(), extra_args, inbox }, &init)?
+            #[cfg(not(target_os = "android"))]
+            let host = {
+                let (runtime, extra_args) = match host_debug.port {
+                    Some(port) => (Runtime::Node, host_debug.node_args(port)),
+                    None => (runtime, Vec::new()),
+                };
+                ExtensionHost::start(HostOptions { runtime, entry: &entry, extra_env: host_debug.env.into_iter().chain(files::unc::utility_process_env()).collect(), extra_args, inbox }, &init)?
+            };
+            host
         }
         #[cfg(test)]
         HostProcess::Silent(opened) => {
@@ -277,3 +288,40 @@ fn run_extension_host(
 const ACTIVATED_PREFIX: &str = "eager extensions activated: ";
 const HANDSHAKE_PREFIX: &str = "handshake done, pid ";
 const EXITED_LINE: &str = "extension host exited";
+
+/// Starts the extension host in Termux for the port `hook` names, then waits for it to connect.
+#[cfg(target_os = "android")]
+fn start_external_host(options: HostOptions, init_data: &serde_json::Value) -> anyhow::Result<ExtensionHost> {
+    use jni::objects::JValue;
+    /// Where the Termux bootstrap stages the host (`android/termux`).
+    const DIR: &str = "/data/data/com.termux/files/home/.vsrustium/exthost";
+    ExtensionHost::start_external(options, init_data, |hook| {
+        let port = hook.to_string_lossy().into_owned();
+        let sent = gpui_android::android::jni::with_env(|env| {
+            let activity = gpui_android::android::jni::activity(env)?;
+            let class = gpui_android::android::jni::find_app_class(env, "dev.gpui.mobile.TermuxHost")?;
+            let string = |env: &mut jni::Env<'_>, value: &str| env.new_string(value).map_err(|error| error.to_string());
+            let port = string(env, &port)?;
+            let script = string(env, &format!("{DIR}/run-exthost.sh"))?;
+            let bundle = string(env, &format!("{DIR}/bootstrap-exthost.js"))?;
+            let preload = string(env, &format!("{DIR}/exthost-preload.js"))?;
+            let workdir = string(env, DIR)?;
+            let result = env.call_static_method(
+                &class,
+                jni::jni_str!("start"),
+                jni::jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"),
+                &[JValue::Object(&activity), JValue::Object(&port), JValue::Object(&script), JValue::Object(&bundle), JValue::Object(&preload), JValue::Object(&workdir)],
+            );
+            match result {
+                Ok(value) => value.z().map_err(|error| error.to_string()),
+                Err(error) => {
+                    env.exception_clear();
+                    Err(error.to_string())
+                }
+            }
+        })
+        .map_err(|error| anyhow::anyhow!("Termux RUN_COMMAND: {error}"))?;
+        anyhow::ensure!(sent, "Termux RUN_COMMAND was not accepted");
+        Ok(())
+    })
+}

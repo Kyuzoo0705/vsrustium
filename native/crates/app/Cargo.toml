@@ -60,6 +60,8 @@ gpui_android = { path = "../gpui_android" }
 # native-activity's glue exports ANativeActivity_onCreate and calls android_main on its own thread.
 android-activity = { version = "0.6.1", features = ["native-activity"] }
 android_logger = "0.15"
+# TermuxHost.start over gpui_android's JNI helpers.
+jni = "0.22"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
