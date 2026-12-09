@@ -66,6 +66,9 @@ fn app_state() -> anyhow::Result<AppState> {
 	std::fs::create_dir_all(&app_root)?;
 
 	crate::product::load(&app_root, crate::product::is_bundled(&app_root));
+	if crate::product::is_stable() {
+		config::registry::use_stable_quality();
+	}
 	crate::encoding_guess::set_app_root(&app_root);
 
 	let builtins = match crate::scan_system_extensions(&app_root) {
