@@ -28,7 +28,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: android-actions/setup-android@v3
+      # The runner ships the Android SDK; setup-android@v3 now fails on its `sdkmanager tools` call.
+      - name: Locate the Android SDK
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$sdk" || { echo "no Android SDK at $sdk" >&2; exit 1; }
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
 
       - id: ndk
         uses: nttld/setup-ndk@v1
