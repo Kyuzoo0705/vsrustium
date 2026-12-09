@@ -249,6 +249,10 @@ jobs:
 
       - run: bun port/tools/build-exthost
 
+      - name: PTY daemon smoke test
+        # Opens a real shell over the loopback protocol the APK talks.
+        run: bun android/termux/pty-daemon.test.js
+
       - run: port/tools/package-termux
 
       - uses: actions/upload-artifact@v4

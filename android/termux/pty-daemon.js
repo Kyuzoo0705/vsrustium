@@ -21,6 +21,20 @@ function handle(socket, state, line) {
 	const message = JSON.parse(line);
 	if (!state.terminal) {
 		const { file, args = [], cwd, env = {}, cols = 80, rows = 24 } = message;
+		// Whichever of the terminal and the process reports the exit first sends it once, after the last output.
+		const finish = code => {
+			if (state.done) return;
+			state.done = true;
+			setTimeout(() => {
+				send(socket, { exit: code });
+				try {
+					terminal.close();
+				} catch {}
+				try {
+					socket.end();
+				} catch {}
+			}, 50);
+		};
 		const terminal = new Bun.Terminal({
 			cols,
 			rows,
@@ -28,13 +42,7 @@ function handle(socket, state, line) {
 				send(socket, { data: Buffer.from(chunk).toString("base64") });
 			},
 			exit(_terminal, code) {
-				send(socket, { exit: code });
-				try {
-					_terminal.close();
-				} catch {}
-				try {
-					socket.end();
-				} catch {}
+				finish(code);
 			},
 		});
 		let proc;
@@ -48,6 +56,7 @@ function handle(socket, state, line) {
 		}
 		state.terminal = terminal;
 		state.proc = proc;
+		proc.exited.then(finish);
 		send(socket, { pid: proc.pid });
 		return;
 	}
