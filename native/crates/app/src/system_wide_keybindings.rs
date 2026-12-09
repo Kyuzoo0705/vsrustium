@@ -22,6 +22,10 @@ pub use macos::HotKeys;
 mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::HotKeys;
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+pub use android::HotKeys;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {

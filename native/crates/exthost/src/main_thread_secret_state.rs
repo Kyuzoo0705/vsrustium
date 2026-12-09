@@ -23,6 +23,10 @@ use futures::executor::block_on;
 use oo7::Error as KeychainError;
 #[cfg(target_os = "windows")]
 use std::io::Error as KeychainError;
+// Android keeps its secrets in memory (Secrets::Memory): no Keystore binding yet, and upstream falls back to memory
+// without safeStorage encryption.
+#[cfg(target_os = "android")]
+use std::convert::Infallible as KeychainError;
 
 #[cfg(target_os = "windows")]
 mod windows;
@@ -201,6 +205,14 @@ impl MainThreadSecretState {
         match &self.secrets {
             Secrets::Memory(secrets) => Ok(secrets.keys().cloned().collect()),
             Secrets::CredentialManager { service } => windows::accounts(service),
+        }
+    }
+
+    /// The account of every secret, for `secretStorageService.keys()`.
+    #[cfg(target_os = "android")]
+    fn accounts(&self) -> Result<Vec<String>, KeychainError> {
+        match &self.secrets {
+            Secrets::Memory(secrets) => Ok(secrets.keys().cloned().collect()),
         }
     }
 

@@ -324,8 +324,8 @@ pub fn machine() -> Machine {
 }
 
 /// The running machine, as Node's `os` reports it on Linux: libuv linux.c reads `/proc/cpuinfo`, `/proc/meminfo`
-/// (`MemAvailable` is the free memory) and cpufreq's `scaling_cur_freq`.
-#[cfg(target_os = "linux")]
+/// (`MemAvailable` is the free memory) and cpufreq's `scaling_cur_freq`. Android's `/proc` answers the same.
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub fn machine() -> Machine {
     let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     let cpuinfo = read("/proc/cpuinfo");
@@ -364,13 +364,13 @@ pub fn machine() -> Machine {
 }
 
 /// The value of the first `key: value` line of a `/proc` file.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "android", test))]
 fn proc_field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|line| line.split_once(':').filter(|(name, _)| name.trim() == key).map(|(_, value)| value.trim()))
 }
 
 /// A `/proc/meminfo` entry (`MemTotal:  16314764 kB`) in bytes.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "android", test))]
 fn proc_kilobytes(meminfo: &str, key: &str) -> f64 {
     proc_field(meminfo, key).and_then(|value| value.trim_end_matches("kB").trim().parse::<f64>().ok()).map_or(0., |kilobytes| kilobytes * 1024.)
 }
@@ -432,7 +432,7 @@ fn network_interfaces() -> Vec<(String, bool)> {
             }
             let name = std::ffi::CStr::from_ptr(entry.ifa_name).to_string_lossy().into_owned();
             match (*entry.ifa_addr).sa_family as i32 {
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", target_os = "android"))]
                 libc::AF_PACKET => {
                     let link = &*(entry.ifa_addr as *const libc::sockaddr_ll);
                     if link.sll_halen == 6 {

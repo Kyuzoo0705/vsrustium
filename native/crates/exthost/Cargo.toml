@@ -40,5 +40,10 @@ oo7 = { version = "0.6", default-features = false, features = ["async-std", "nat
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+# rustls' default aws-lc-rs provider needs CMake for Android; ring builds with the NDK's clang alone.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 async-lock = "3"

@@ -40,6 +40,9 @@ pub fn read_native_policies(registry: &Registry, application: &str) -> PolicyVal
         let value = macos::read_preference(application, &name, kind);
         #[cfg(target_os = "windows")]
         let value: Option<Value> = None;
+        // Android has no MDM policy store the workbench reads.
+        #[cfg(target_os = "android")]
+        let value: Option<Value> = None;
         if let Some(value) = value {
             values.insert(name, value);
         }

@@ -24,6 +24,12 @@ pub fn running_bundle() -> Option<PathBuf> {
     folder.join("resources/app").is_dir().then_some(folder)
 }
 
+/// The APK updates through the store or a package install, not a self-replacing bundle.
+#[cfg(target_os = "android")]
+pub fn running_bundle() -> Option<PathBuf> {
+    None
+}
+
 /// Squirrel.Mac's `<bundle id>.ShipIt` cache folder: the download (`update`, removed at startup) and the helper's log.
 pub fn shipit_dir() -> PathBuf {
     let id = crate::product::get("darwinBundleIdentifier").as_str().expect("product.json has darwinBundleIdentifier");

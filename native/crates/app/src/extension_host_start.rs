@@ -230,6 +230,10 @@ fn run_extension_host(
     // secrets.ts: without encryption the secret storage falls back to memory.
     session.secrets = Some(match extension_tests {
         true => MainThreadSecretState::in_memory(),
+        // Android has no Keychain binding; secrets.ts also keeps secrets in memory without encryption.
+        #[cfg(target_os = "android")]
+        false => MainThreadSecretState::in_memory(),
+        #[cfg(not(target_os = "android"))]
         false => MainThreadSecretState::keychain().unwrap_or_else(|error| {
             eprintln!("[secrets] the Keychain is unavailable, secrets stay in memory: {error}");
             MainThreadSecretState::in_memory()

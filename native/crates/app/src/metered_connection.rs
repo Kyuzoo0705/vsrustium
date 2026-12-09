@@ -78,6 +78,10 @@ pub fn watch(updates: UnboundedSender<bool>) {
 #[cfg(target_os = "windows")]
 pub fn watch(_updates: UnboundedSender<bool>) {}
 
+// shortcut: Android's ConnectivityManager is not called yet; `auto` behaves as unmetered.
+#[cfg(target_os = "android")]
+pub fn watch(_updates: UnboundedSender<bool>) {}
+
 /// `AbstractMeteredConnectionService`: `on` always, `off` never, `auto` (or any other value) the OS state.
 pub fn is_metered(setting: Option<&str>, os_metered: bool) -> bool {
     setting == Some("on") || (setting != Some("off") && os_metered)

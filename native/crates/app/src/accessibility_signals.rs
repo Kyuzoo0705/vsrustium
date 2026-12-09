@@ -141,8 +141,8 @@ impl SoundPlayer {
         }
     }
 
-    // shortcut: no sound on Windows yet; port/ledger.md M24 row app/src/accessibility_signals.rs:107.
-    #[cfg(target_os = "windows")]
+    // shortcut: no sound on Windows or Android yet; port/ledger.md M24 row app/src/accessibility_signals.rs:107.
+    #[cfg(any(target_os = "windows", target_os = "android"))]
     pub fn play(&mut self, _file_name: &'static str, _volume_percent: f64) {}
 
     #[cfg(target_os = "macos")]
