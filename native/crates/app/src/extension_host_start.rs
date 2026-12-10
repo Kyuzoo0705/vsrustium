@@ -106,10 +106,10 @@ impl Workbench {
                 let runs_tests = window_state.development.as_ref().is_some_and(|development| development.tests_path.is_some());
                 if let Err(error) = run_extension_host(window_state, main_thread, request_sender, replies, inbox, &status, &window_closed) {
                     if runs_tests {
-                        eprintln!("extension host failed: {error:#}");
+                        eprintln!("{FAILED_PREFIX}{error:#}");
                         std::process::exit(1);
                     }
-                    let _ = status.unbounded_send(format!("extension host failed: {error:#}"));
+                    let _ = status.unbounded_send(format!("{FAILED_PREFIX}{error:#}"));
                 }
                 let _ = session_ended.send(());
             })
@@ -121,6 +121,11 @@ impl Workbench {
         cx.spawn_in(window, async move |workbench, cx| {
             while let Some(line) = status_lines.next().await {
                 eprintln!("{line}");
+                if cfg!(target_os = "android") && line.starts_with(FAILED_PREFIX) {
+                    // The phone has no launch terminal: say why the extensions stay dead, and what Termux needs.
+                    let message = format!("{line} Check Termux: bun installed, allow-external-apps=true, and the runtime extracted into ~/.vsrustium.");
+                    let _ = workbench.update(cx, |workbench, _| workbench.notify_error(message));
+                }
                 if line == EXITED_LINE {
                     let _ = workbench.update_in(cx, |workbench, window, cx| workbench.extension_host_exited(start, window, cx));
                 }
@@ -288,6 +293,7 @@ fn run_extension_host(
 
 const ACTIVATED_PREFIX: &str = "eager extensions activated: ";
 const HANDSHAKE_PREFIX: &str = "handshake done, pid ";
+const FAILED_PREFIX: &str = "extension host failed: ";
 const EXITED_LINE: &str = "extension host exited";
 
 /// Starts the extension host in Termux for the port `hook` names, then waits for it to connect.
