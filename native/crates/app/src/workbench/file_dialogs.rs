@@ -55,11 +55,19 @@ impl Workbench {
         in_folder.or(folders.first()).map(|folder| folder.path.clone())
     }
 
-    /// `preferredHome`: an absolute `files.dialog.defaultPath` that exists, else the user home.
+    /// `preferredHome`: an absolute `files.dialog.defaultPath` that exists, else the user home. On Android the app's
+    /// HOME is its data directory, which the user cannot browse; shared storage is the home the dialog starts at.
     pub(super) fn preferred_home(&self) -> PathBuf {
         let configured = self.setting("files.dialog.defaultPath");
         if let Some(configured) = configured.as_str().map(PathBuf::from).filter(|path| path.is_absolute() && path.exists()) {
             return configured;
+        }
+        #[cfg(target_os = "android")]
+        {
+            let shared = PathBuf::from("/storage/emulated/0");
+            if shared.is_dir() {
+                return shared;
+            }
         }
         std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
     }

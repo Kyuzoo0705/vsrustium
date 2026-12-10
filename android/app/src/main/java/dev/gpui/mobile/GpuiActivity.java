@@ -15,6 +15,7 @@ public class GpuiActivity extends GpuiInputActivity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
+        SharedStorage.request(this);
     }
 
     @Override
