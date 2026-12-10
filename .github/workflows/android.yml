@@ -5,7 +5,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [android-port]
+    branches: [android-port, android-gpui]
     paths:
       - 'android/**'
       - 'native/**'
