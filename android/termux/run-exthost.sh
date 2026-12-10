@@ -9,8 +9,9 @@ bundle="${2:?bundle path}"
 preload="${3:?preload path}"
 
 # RUN_COMMAND has no terminal: keep the host's output on shared storage so a failed start is diagnosable.
+# Probe the write first: a read-only /sdcard must not take the host down with the redirect.
 log="/sdcard/Android/media/dev.vsrustium.android/exthost.log"
-if [ -d "${log%/*}" ]; then
+if : >>"$log" 2>/dev/null; then
 	exec >>"$log" 2>&1
 fi
 echo "run-exthost: port=$port bundle=$bundle preload=$preload"

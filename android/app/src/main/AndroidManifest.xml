@@ -21,7 +21,8 @@
         android:theme="@style/Theme.VSRustium"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
-        android:enableOnBackInvokedCallback="true">
+        android:enableOnBackInvokedCallback="true"
+        android:requestLegacyExternalStorage="true">
 
         <activity
             android:name="dev.gpui.mobile.GpuiActivity"
