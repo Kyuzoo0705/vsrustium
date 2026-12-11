@@ -1,7 +1,8 @@
 package dev.gpui.mobile;
 
-import android.app.NativeActivity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -15,7 +16,22 @@ public class GpuiActivity extends GpuiInputActivity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
-        SharedStorage.request(this);
+        // The Termux permission is dangerous and has no runtime grant by default; ask for it before the host starts.
+        // All-files access is requested once it is granted (see onRequestPermissionsResult).
+        if (TermuxHost.hasRunCommandPermission(this)) {
+            SharedStorage.request(this);
+        } else {
+            TermuxHost.requestRunCommandPermission(this);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != TermuxHost.RUN_COMMAND_REQUEST) return;
+        // The settings screen must open after the permission dialog, not over it: a dialog covered by another
+        // activity is cancelled. Storage is wanted even when the grant was denied, so Open Folder still works.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> SharedStorage.request(this), 500);
     }
 
     @Override

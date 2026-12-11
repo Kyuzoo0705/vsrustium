@@ -1626,6 +1626,10 @@ impl Workbench {
             // Linux: only a frameless window drags (Electron's app region does nothing under the desktop's title
             // bar), and not in full screen, where it has no frame.
             .when(draws_frame && !window.is_fullscreen(), |bar| title_bar_style::drag_region(bar, &self.title_bar_press))
+            // Android has no native menu bar: the compact menu button holds File, Edit, View, Terminal and the rest.
+            .when(cfg!(target_os = "android"), |bar| {
+                bar.children((!auxiliary).then(|| self.custom_menubar(foreground, window, cx)).flatten().map(|menubar| div().absolute().left_0().top_0().h_full().opacity(opacity).child(menubar)))
+            })
             .on_mouse_down(MouseButton::Right, cx.listener(|workbench, event: &MouseDownEvent, window, cx| workbench.show_title_bar_context_menu(MenuId::TitleBarContext, event.position, window, cx)))
     }
 

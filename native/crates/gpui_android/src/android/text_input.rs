@@ -91,7 +91,23 @@ pub(super) fn drain(
                             event.end,
                             event.kind == 3,
                         );
-                        handler.replace_text_in_range(Some(range), "");
+                        if range.is_empty() {
+                            // The edit context starts at the caret's line, so a backspace at column 0 has nothing
+                            // to delete in it. Run the editor's key command, which joins the previous line.
+                            if let Some(key) = deletion_key(event.start, event.end) {
+                                input(PlatformInput::KeyDown(KeyDownEvent {
+                                    keystroke: Keystroke {
+                                        key: key.into(),
+                                        key_char: None,
+                                        modifiers: Modifiers::default(),
+                                    },
+                                    is_held: false,
+                                    prefer_character_input: false,
+                                }));
+                            }
+                        } else {
+                            handler.replace_text_in_range(Some(range), "");
+                        }
                     }
                 }
             }
@@ -134,6 +150,15 @@ fn forward_legacy_text(kind: i32, text: &str, before: usize, mut dispatch: impl 
     }
 }
 
+/// The key that deletes at a line boundary, where the edit context has no character to remove.
+fn deletion_key(before: usize, after: usize) -> Option<&'static str> {
+    match (before, after) {
+        (0, 0) => None,
+        (0, _) => Some("delete"),
+        _ => Some("backspace"),
+    }
+}
+
 /// Android offers deletion in either UTF-16 units or Unicode code points.
 /// Round UTF-16 endpoints outwards so a surrogate pair is never split.
 fn deletion_range(
@@ -166,7 +191,13 @@ fn deletion_range(
 
 #[cfg(test)]
 mod tests {
-    use super::{deletion_range, forward_legacy_text};
+    use super::{deletion_key, deletion_range, forward_legacy_text};
+    #[test]
+    fn deletion_at_a_line_boundary_runs_the_key_command() {
+        assert_eq!(deletion_key(1, 0), Some("backspace"));
+        assert_eq!(deletion_key(0, 1), Some("delete"));
+        assert_eq!(deletion_key(0, 0), None);
+    }
     #[test]
     fn legacy_inputs_receive_commits_and_backspace_sentinels() {
         let mut received = Vec::new();

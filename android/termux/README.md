@@ -25,8 +25,7 @@ The app:
 
 ## Setup (once)
 
-0. Install Termux **before** this APK: Android grants the APK's `com.termux.permission.RUN_COMMAND` at install, and the
-   permission must already be defined by Termux then.
+0. Install Termux **before** this APK: it defines the `com.termux.permission.RUN_COMMAND` permission. The permission is dangerous, so the APK asks for it on first launch; allow it, or the host and terminals cannot start.
 1. Install Bun in Termux: `pkg install bun`.
 2. Allow other apps to run commands in Termux (the APK's `RUN_COMMAND` intents are rejected otherwise):
    `printf 'allow-external-apps=true\n' >> ~/.termux/termux.properties && termux-reload-settings`

@@ -232,6 +232,11 @@ impl Workbench {
         // shortcut: `toggle` stays hidden, the bar does not show on Alt; upgrade with the menu bar's keyboard focus.
         let setting = self.setting("window.menuBarVisibility");
         let visibility = menubar_visibility(&setting);
+        // Android has no native menu bar; a phone is too narrow for the classic titles, so they fold into one button.
+        let visibility = match visibility {
+            "classic" | "visible" if cfg!(target_os = "android") => "compact",
+            visibility => visibility,
+        };
         if matches!(visibility, "hidden" | "toggle") {
             return None;
         }

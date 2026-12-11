@@ -52,6 +52,7 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use super::{AndroidKeyEvent, Bounds, DevicePixels, Pixels, Point, Size, TouchPoint};
 
@@ -1553,6 +1554,7 @@ impl PlatformWindow for AndroidPlatformWindow {
         let callback: Box<dyn FnMut(gpui::PlatformInput) -> DispatchEventResult> = Box::new(
             move |event| {
                 if matches!(&event, gpui::PlatformInput::Touch(touch) if touch.phase == gpui::TouchPhase::Started)
+                    || matches!(&event, gpui::PlatformInput::MouseDown(_))
                 {
                     // Apply any last IME update to the old input before a tap can
                     // change focus. A new native session rejects late IME callbacks.
@@ -1573,56 +1575,176 @@ impl PlatformWindow for AndroidPlatformWindow {
         *self.ime_input_callback.lock() = send_callback;
         let input_cb = Arc::clone(&self.ime_input_callback);
 
-        // Preserve raw contacts so GPUI can arbitrate long presses, claimed
-        // control drags and ordinary pans, including hover suppression and inertia.
-        // `FlingGuard` keeps a contact that stops a fling from inheriting its axis.
+        // ── Touch → mouse ────────────────────────────────────────────────
+        //
+        // Touch behaves like a mouse on the phone: one finger taps as a left click, drags as a left-button drag,
+        // double taps as a right click, and two fingers scroll the wheel. GPUI's own touch recognizer is bypassed so
+        // that a one-finger pan no longer scrolls.
         {
             let cb = Arc::clone(&input_cb);
             let window = Arc::downgrade(&self.window);
-            let mut next_id = 0u64;
-            let mut next_touch_id = move || {
-                let id = gpui::TouchId(next_id);
-                next_id = next_id.checked_add(1).expect("touch ID exhausted");
-                id
+            let mut active: HashMap<i32, gpui::Point<gpui::Pixels>> = HashMap::new();
+            let mut start = None;
+            let mut last = None;
+            let mut dragging = false;
+            let mut scrolling = false;
+            let mut suppress_tap = false;
+            let mut scroll_last = None;
+            let mut scroll_anchor = None;
+            let mut last_tap: Option<(Instant, gpui::Point<gpui::Pixels>)> = None;
+            let zero = || gpui::point(gpui::px(0.), gpui::px(0.));
+            let mouse_down = |position, button| {
+                gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                    button,
+                    position,
+                    modifiers: Modifiers::default(),
+                    click_count: 1,
+                    first_mouse: false,
+                })
             };
-            let mut active_touches = HashMap::new();
-            let mut fling_guard = crate::fling_guard::FlingGuard::new();
+            let mouse_up = |position, button| {
+                gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                    button,
+                    position,
+                    modifiers: Modifiers::default(),
+                    click_count: 1,
+                })
+            };
+            let mouse_move = |position, pressed_button| {
+                gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                    position,
+                    pressed_button,
+                    modifiers: Modifiers::default(),
+                })
+            };
             self.window.on_touch(move |touch| {
-                let phase = match touch.action {
-                    0 => gpui::TouchPhase::Started,
-                    1 => gpui::TouchPhase::Ended,
-                    2 => gpui::TouchPhase::Moved,
-                    3 => gpui::TouchPhase::Cancelled,
-                    _ => return,
-                };
-                let id = if phase == gpui::TouchPhase::Started {
-                    // Android pointer IDs are reused after release.
-                    let id = next_touch_id();
-                    active_touches.insert(touch.id, id);
-                    id
-                } else {
-                    let Some(id) = active_touches.get(&touch.id).copied() else {
-                        return;
-                    };
-                    id
-                };
                 let Some(window) = window.upgrade() else {
                     return;
                 };
                 let scale = window.scale_factor();
-                let event = gpui::TouchEvent {
-                    id,
-                    phase,
-                    position: gpui::point(gpui::px(touch.x / scale), gpui::px(touch.y / scale)),
-                    predicted_position: None,
-                    force: None,
+                let position = gpui::point(gpui::px(touch.x / scale), gpui::px(touch.y / scale));
+                let centroid = |points: &HashMap<i32, gpui::Point<gpui::Pixels>>| {
+                    let count = points.len().max(1) as f32;
+                    let (mut x, mut y) = (0.0, 0.0);
+                    for point in points.values() {
+                        x += f32::from(point.x);
+                        y += f32::from(point.y);
+                    }
+                    gpui::point(gpui::px(x / count), gpui::px(y / count))
                 };
                 let mut cb = cb.lock();
-                fling_guard.relay(event, &mut next_touch_id, |event| {
-                    cb(gpui::PlatformInput::Touch(event));
-                });
-                if matches!(phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled) {
-                    active_touches.remove(&touch.id);
+                let mut send = |event| {
+                    cb(event);
+                };
+                match touch.action {
+                    // Down.
+                    0 => {
+                        active.insert(touch.id, position);
+                        if active.len() == 1 {
+                            start = Some(position);
+                            last = Some(position);
+                            dragging = false;
+                        } else if active.len() == 2 {
+                            if dragging {
+                                send(mouse_up(last.unwrap_or(position), gpui::MouseButton::Left));
+                                dragging = false;
+                            }
+                            // A second finger cancels the tap and starts a wheel scroll.
+                            start = None;
+                            last_tap = None;
+                            suppress_tap = true;
+                            scrolling = true;
+                            let middle = centroid(&active);
+                            scroll_last = Some(middle);
+                            scroll_anchor = Some(middle);
+                        }
+                    }
+                    // Move.
+                    2 => {
+                        if !active.contains_key(&touch.id) {
+                            return;
+                        }
+                        active.insert(touch.id, position);
+                        if scrolling && active.len() >= 2 {
+                            let middle = centroid(&active);
+                            if let Some(previous) = scroll_last {
+                                let delta = gpui::point(
+                                    gpui::px(f32::from(middle.x) - f32::from(previous.x)),
+                                    gpui::px(f32::from(middle.y) - f32::from(previous.y)),
+                                );
+                                if delta.x != gpui::px(0.) || delta.y != gpui::px(0.) {
+                                    send(gpui::PlatformInput::Scroll(gpui::ScrollEvent {
+                                        position: scroll_anchor.unwrap_or(middle),
+                                        delta: gpui::ScrollDelta::Pixels(delta),
+                                        modifiers: Modifiers::default(),
+                                        touch_phase: gpui::TouchPhase::Moved,
+                                        source: gpui::ScrollSource::Pointer,
+                                    }));
+                                }
+                            }
+                            scroll_last = Some(middle);
+                        } else if active.len() == 1 && !scrolling {
+                            if let Some(down) = start {
+                                let moved = (position - down).magnitude();
+                                if !dragging && moved > 8.0 {
+                                    dragging = true;
+                                    last_tap = None;
+                                    send(mouse_down(down, gpui::MouseButton::Left));
+                                }
+                                if dragging {
+                                    send(mouse_move(position, Some(gpui::MouseButton::Left)));
+                                }
+                                last = Some(position);
+                            }
+                        }
+                    }
+                    // Up or cancel.
+                    1 | 3 => {
+                        if active.remove(&touch.id).is_none() {
+                            return;
+                        }
+                        if scrolling {
+                            if active.len() < 2 {
+                                send(gpui::PlatformInput::Scroll(gpui::ScrollEvent {
+                                    position: scroll_anchor.unwrap_or(position),
+                                    delta: gpui::ScrollDelta::Pixels(zero()),
+                                    modifiers: Modifiers::default(),
+                                    touch_phase: gpui::TouchPhase::Ended,
+                                    source: gpui::ScrollSource::Pointer,
+                                }));
+                                scrolling = false;
+                            }
+                            if active.is_empty() {
+                                start = None;
+                                last = None;
+                            }
+                        } else if active.is_empty() {
+                            if dragging {
+                                send(mouse_up(last.unwrap_or(position), gpui::MouseButton::Left));
+                                dragging = false;
+                            } else if touch.action == 1 && !suppress_tap {
+                                // A tap is a left click; a second tap in time and place is the right click.
+                                let now = Instant::now();
+                                let double = last_tap.is_some_and(|(time, at)| {
+                                    now.duration_since(time) < Duration::from_millis(300)
+                                        && (position - at).magnitude() < 24.0
+                                });
+                                if double {
+                                    send(mouse_down(position, gpui::MouseButton::Right));
+                                    send(mouse_up(position, gpui::MouseButton::Right));
+                                    last_tap = None;
+                                } else {
+                                    send(mouse_down(position, gpui::MouseButton::Left));
+                                    send(mouse_up(position, gpui::MouseButton::Left));
+                                    last_tap = Some((now, position));
+                                }
+                            }
+                            start = None;
+                            last = None;
+                            suppress_tap = false;
+                        }
+                    }
+                    _ => {}
                 }
             });
         }
@@ -2299,9 +2421,9 @@ mod tests {
         (window, platform, events)
     }
 
-    fn send_touch(window: &AndroidWindow, action: u32, y: f32) {
+    fn send_touch(window: &AndroidWindow, id: i32, action: u32, y: f32) {
         window.handle_touch(TouchPoint {
-            id: 1,
+            id,
             x: 100.,
             y,
             action,
@@ -2309,74 +2431,88 @@ mod tests {
     }
 
     #[test]
-    fn touch_contacts_preserve_phases_and_logical_coordinates() {
+    fn one_finger_tap_is_a_left_click() {
         let (window, _platform, events) = touch_input_harness();
-        send_touch(&window, 0, 200.);
-        send_touch(&window, 2, 240.);
-        send_touch(&window, 1, 242.);
+        send_touch(&window, 1, 0, 200.);
+        send_touch(&window, 1, 1, 200.);
         let events = events.lock();
-        assert_eq!(events.len(), 3);
-        let contacts = events
-            .iter()
-            .map(|event| {
-                let gpui::PlatformInput::Touch(touch) = event else {
-                    panic!("touch must not be downgraded to mouse or scroll");
-                };
-                touch
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(contacts[0].phase, gpui::TouchPhase::Started);
-        assert_eq!(contacts[1].phase, gpui::TouchPhase::Moved);
-        assert_eq!(contacts[2].phase, gpui::TouchPhase::Ended);
+        assert_eq!(events.len(), 2, "a tap presses and releases once");
+        let gpui::PlatformInput::MouseDown(down) = &events[0] else {
+            panic!("a tap starts with a mouse down")
+        };
+        assert_eq!(down.button, gpui::MouseButton::Left);
+        assert_eq!(down.position, gpui::point(gpui::px(50.), gpui::px(100.)));
+        let gpui::PlatformInput::MouseUp(up) = &events[1] else {
+            panic!("a tap ends with a mouse up")
+        };
+        assert_eq!(up.button, gpui::MouseButton::Left);
+        assert_eq!(up.position, gpui::point(gpui::px(50.), gpui::px(100.)));
+    }
+
+    #[test]
+    fn one_finger_drag_is_a_left_button_drag() {
+        let (window, _platform, events) = touch_input_harness();
+        send_touch(&window, 1, 0, 200.);
+        send_touch(&window, 1, 2, 240.);
+        send_touch(&window, 1, 1, 242.);
+        let events = events.lock();
         assert_eq!(
-            contacts[0].position,
-            gpui::point(gpui::px(50.), gpui::px(100.))
+            events.len(),
+            3,
+            "the press comes with the first move that leaves the slop"
         );
-        assert_eq!(contacts[1].position.y, gpui::px(120.));
-        assert_eq!(contacts[2].position.y, gpui::px(121.));
-        assert!(contacts.iter().all(|touch| touch.id == contacts[0].id));
+        let gpui::PlatformInput::MouseDown(down) = &events[0] else {
+            panic!("a drag presses")
+        };
+        assert_eq!(down.position, gpui::point(gpui::px(50.), gpui::px(100.)));
+        let gpui::PlatformInput::MouseMove(moved) = &events[1] else {
+            panic!("a drag moves")
+        };
+        assert_eq!(moved.position.y, gpui::px(120.));
+        assert_eq!(moved.pressed_button, Some(gpui::MouseButton::Left));
+        let gpui::PlatformInput::MouseUp(up) = &events[2] else {
+            panic!("a drag releases")
+        };
+        assert_eq!(up.position.y, gpui::px(121.));
     }
 
     #[test]
-    fn touch_cancel_is_forwarded_and_discards_stray_moves() {
+    fn a_second_tap_in_place_is_a_right_click() {
         let (window, _platform, events) = touch_input_harness();
-        send_touch(&window, 0, 200.);
-        send_touch(&window, 2, 250.);
-        send_touch(&window, 3, 250.);
-        send_touch(&window, 2, 280.);
-        send_touch(&window, 1, 280.);
-        window.request_frame();
+        send_touch(&window, 1, 0, 200.);
+        send_touch(&window, 1, 1, 200.);
+        send_touch(&window, 1, 0, 200.);
+        send_touch(&window, 1, 1, 200.);
         let events = events.lock();
-        assert_eq!(events.len(), 3);
-        assert!(matches!(&events[2], gpui::PlatformInput::Touch(event)
-            if event.phase == gpui::TouchPhase::Cancelled));
+        assert_eq!(events.len(), 4);
+        assert!(
+            matches!(&events[2], gpui::PlatformInput::MouseDown(event) if event.button == gpui::MouseButton::Right)
+        );
+        assert!(
+            matches!(&events[3], gpui::PlatformInput::MouseUp(event) if event.button == gpui::MouseButton::Right)
+        );
     }
 
     #[test]
-    fn touch_pointer_ids_are_not_reused_across_contacts() {
+    fn two_finger_drag_scrolls_and_never_clicks() {
         let (window, _platform, events) = touch_input_harness();
-        send_touch(&window, 0, 200.);
-        window.handle_touch(TouchPoint {
-            id: 2,
-            x: 120.,
-            y: 220.,
-            action: 0,
-        });
-        send_touch(&window, 1, 200.);
-        send_touch(&window, 0, 200.);
+        send_touch(&window, 1, 0, 200.);
+        send_touch(&window, 2, 0, 220.);
+        send_touch(&window, 1, 2, 180.);
+        send_touch(&window, 1, 1, 180.);
+        send_touch(&window, 2, 1, 220.);
         let events = events.lock();
-        let ids = events
-            .iter()
-            .map(|event| {
-                let gpui::PlatformInput::Touch(event) = event else {
-                    panic!("expected touch")
-                };
-                event.id
-            })
-            .collect::<Vec<_>>();
-        assert_ne!(ids[0], ids[1]);
-        assert_eq!(ids[0], ids[2]);
-        assert_ne!(ids[0], ids[3]);
-        assert_ne!(ids[1], ids[3]);
+        assert_eq!(events.len(), 2, "the scroll and its end, no click");
+        let gpui::PlatformInput::Scroll(scroll) = &events[0] else {
+            panic!("two fingers scroll")
+        };
+        let gpui::ScrollDelta::Pixels(delta) = scroll.delta else {
+            panic!("a pointer scroll is in pixels")
+        };
+        assert_eq!(delta, gpui::point(gpui::px(0.), gpui::px(-5.)));
+        assert_eq!(scroll.touch_phase, gpui::TouchPhase::Moved);
+        assert!(
+            matches!(&events[1], gpui::PlatformInput::Scroll(event) if event.touch_phase == gpui::TouchPhase::Ended)
+        );
     }
 }

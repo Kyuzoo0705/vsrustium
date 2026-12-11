@@ -12,7 +12,6 @@ pub mod momentum;
 pub mod platform_view;
 pub mod target_platform;
 
-mod fling_guard;
 mod frame_demand;
 mod frame_pacer;
 
